@@ -1,232 +1,1083 @@
-// ==== Constants & Initial Setup ====
-const DECK = [-10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20];
-const DECK_AVG = 7.65;
-const BASE_EXPECTED_TOTAL = 61.2;
-const AI_NAMES = ["Jeffrey", "Riya", "Marcus", "Samira", "Leo", "Sam", "Avery", "Jimmy", "Todd", "Ella", "Nicole", "Zeke"];
+/* =====================================================================
+   THE TRADING GAME — quote a two-way market on the sum of 8 cards.
+   Vanilla JS, no build step. Part 1 (maths + AI) is pure and runs in
+   Node for testing; part 2 is the browser UI.
+   ===================================================================== */
+(function () {
+    'use strict';
 
-let yourCard = null;
-let aiPlayers = [];
-let currentRound = 1;
-const totalRounds = 5;
-let difficulty = "";
-let yourScore = 0;
-let playerName = "You";
+    /* ================= 1. DECK & MATHS ================= */
+    const DECK = [-10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20];
+    const sum = (a) => a.reduce((x, y) => x + y, 0);
+    const DECK_SUM = sum(DECK);          // 130
+    const DECK_N = DECK.length;          // 17
+    const N_AI = 4, N_CENTRE = 3;
+    const IN_PLAY = 1 + N_AI + N_CENTRE; // 8 cards make the market
+    const HIDDEN = IN_PLAY - 1;          // 7 cards you can't see
+    const ROUNDS = 5;
 
-// ==== Audio ====
-const clickSound = new Audio("click.mp3");
-const successSound = new Audio("success.mp3");
-let soundMuted = false;
-
-function playClick() {
-    if (!soundMuted) clickSound.play();
-}
-
-function playSuccess() {
-    if (!soundMuted) successSound.play();
-}
-
-// ==== AI Player Logic ====
-
-function createAI(name, card, difficulty = "medium") {
-    const isBluffing = Math.random() < (difficulty === "hard" ? 0.7 : difficulty === "easy" ? 0.2 : 0.4);
-    const base = BASE_EXPECTED_TOTAL - DECK_AVG + card;
-    let adjusted = base;
-
-    if (isBluffing) {
-        // Bluffing logic: high cards quote low, low cards quote high
-        adjusted = base + (card > 10 ? -6 : card < 5 ? 6 : (Math.random() - 0.5) * 4);
+    // Expected total given your card c: c + 7 × (130 − c) / 16
+    const fairValue = (c) => c + HIDDEN * (DECK_SUM - c) / (DECK_N - 1);
+    const FV_BASE = HIDDEN * DECK_SUM / (DECK_N - 1);   // 56.875
+    const FV_SLOPE = 1 - HIDDEN / (DECK_N - 1);         // 9/16 = 0.5625
+    const NO_INFO = IN_PLAY * DECK_SUM / DECK_N;        // 61.18 (before you see a card)
+    // Flip it: if a quote is centred on someone's fair value, their card ≈ (mid − 56.875) ÷ 0.5625
+    const impliedCard = (mid) => (mid - FV_BASE) / FV_SLOPE;
+    const clampCard = (v) => Math.max(-10, Math.min(20, v));
+    // Exact expected total when you know some real cards for sure.
+    const fairGivenKnown = (known) => { const s = sum(known), n = known.length; return s + (IN_PLAY - n) * (DECK_SUM - s) / (DECK_N - n); };
+    // Same idea with "soft" reads: each read {v, w} counts as w of a card worth v.
+    function softRead(own, reads) {
+        let k = 0, s = own;
+        for (const r of reads) { k += r.w; s += r.w * r.v; }
+        return s + (HIDDEN - k) * (DECK_SUM - s) / (DECK_N - 1 - k);
     }
 
-    const bid = Math.floor(adjusted - 2);
-    const ask = Math.floor(adjusted + 2);
+    /* ---------- randomness ---------- */
+    function shuffle(arr, rng = Math.random) { // Fisher–Yates: every order equally likely
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+    }
+    const sample = (arr, k, rng) => shuffle(arr, rng).slice(0, k); // without replacement
+    function gauss(rng = Math.random) { let u = 0; while (!u) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); }
+    const uni = (lo, hi, rng) => lo + (hi - lo) * rng();
+    function deal(rng = Math.random) {
+        const d = shuffle(DECK, rng);
+        return { you: d[0], ai: d.slice(1, 1 + N_AI), centre: d.slice(1 + N_AI, IN_PLAY) };
+    }
 
-    const narrationTemplates = isBluffing ? [
-        `${name} quickly says ${bid}–${ask}. You think: “Too smooth. They might be bluffing.”`,
-        `${name} posts ${bid}–${ask}. Their voice is steady, but something feels off.`,
-        `${name} says ${bid}–${ask}. You wonder: "Too clean to be real?"`
-    ] : [
-        `${name} says ${bid}–${ask}. Sounds like they're just doing math.`,
-        `${name} shrugs and offers ${bid}–${ask}. Honest?`,
-        `${name} mumbles ${bid}–${ask}. Not sure they’re hiding anything.`
-    ];
-
-    return {
-        name,
-        bid,
-        ask,
-        card,
-        bluffing: isBluffing,
-        strategy: isBluffing ? "bluffing" : "straight",
-        narration: () => narrationTemplates[Math.floor(Math.random() * narrationTemplates.length)],
-        memory: []
+    /* ---------- AI traders ---------- */
+    const NAMES = ['Jeffrey', 'Riya', 'Marcus', 'Samira', 'Leo', 'Sam', 'Avery', 'Jimmy', 'Todd', 'Ella', 'Nicole', 'Zeke', 'Priya', 'Dmitri', 'Kenji', 'Bianca'];
+    const PERSONAS = {
+        maker: {
+            label: 'Market Maker', emoji: '🎩', color: '#7dd3fc',
+            blurb: 'Tight two-wide markets, rarely bluffs, only trades with a clear edge.',
+            spread: [2, 2], bluff: 0.12, bluffMag: [3, 5], qNoise: 0.8, edge: 1.5, tNoise: 1, trust: 0.5,
+            honest: ['"{q}. Two wide, as always."', 'Straightens tie. "{q}."', '"My market: {q}."', 'Doesn\'t look up. "{q}."'],
+            bluff: ['Pauses a beat too long. "{q}."', '"{q}." Avoids eye contact.', 'Taps the desk twice. "{q}."', 'Clears throat. "…{q}."'],
+        },
+        shark: {
+            label: 'Bluffer', emoji: '🦈', color: '#f472b6',
+            blurb: 'Loud and aggressive. Bluffs often and big, trades on thin edges.',
+            spread: [3, 5], bluff: 0.55, bluffMag: [5, 9], qNoise: 1.5, edge: 0.5, tNoise: 2, trust: 0.3,
+            honest: ['"{q}. Boring, I know."', 'Shrugs. "{q}. Take it or leave it."', '"{q}." Quiet for once.', 'Checks phone. "{q}."'],
+            bluff: ['Slams the desk. "{q}! Come and get it!"', 'Grins wide. "{q}. Easiest money all day."', '"{q}!" Way too loud.', 'Leans in. "{q}. You scared?"'],
+        },
+        rookie: {
+            label: 'Rookie', emoji: '🐣', color: '#fde047',
+            blurb: 'Nervous and noisy. Wide, messy quotes that leak their card. Believes what others quote.',
+            spread: [5, 8], bluff: 0.15, bluffMag: [3, 5], qNoise: 3, edge: 2.5, tNoise: 3.5, trust: 0.85,
+            honest: ['"Uh… {q}? Is that okay?"', 'Checks notes. "{q}."', 'Sweating. "{q}, I think."', '"{q}… sorry, {q}."'],
+            bluff: ['Voice cracks. "{q}!"', 'Fidgets with pen. "{q}… final answer."', 'Laughs nervously. "{q}."', 'Won\'t stop blinking. "{q}."'],
+        },
+        quant: {
+            label: 'Quant', emoji: '🤖', color: '#86efac',
+            blurb: 'Does the maths, reads the table, bluffs small and subtle.',
+            spread: [3, 3], bluff: 0.25, bluffMag: [2, 4], qNoise: 0.4, edge: 1, tNoise: 0.6, trust: 0.7, readsTable: true,
+            honest: ['"Model says {q}."', 'Glances at laptop. "{q}."', '"{q}. Probability-weighted."', 'Types for a second. "{q}."'],
+            bluff: ['Closes laptop first. "{q}."', '"{q}." Didn\'t check the model.', 'Smiles slightly. "{q}."', '"{q}." Answers instantly.'],
+        },
     };
-}
+    const DIFFS = {
+        easy: { label: 'Easy', emoji: '🟢', desc: 'Mostly honest players, loud tells, sloppy trading.', qNoise: 1, spreadAdd: 0, bluff: 0.5, mag: 0.8, noise: 1.4, edge: 0.8, tell: 0.85, sharp: 0.6, learn: 0.2, xp: 1 },
+        medium: { label: 'Medium', emoji: '🟡', desc: 'Mixed styles. Tells are right about 70% of the time.', qNoise: 1.8, spreadAdd: 1, bluff: 1, mag: 1, noise: 1, edge: 1, tell: 0.7, sharp: 1, learn: 0.6, xp: 1.25 },
+        hard: { label: 'Hard', emoji: '🔴', desc: 'Strategic bluffers, sharp traders, tells barely help. They learn your bluffs.', qNoise: 2.6, spreadAdd: 2, bluff: 1.5, mag: 1.15, noise: 0.6, edge: 1.2, tell: 0.55, sharp: 1.25, learn: 0.9, xp: 1.5 },
+    };
 
-// ==== Game Logic ====
-
-function shuffle(deck) {
-    return [...deck].sort(() => Math.random() - 0.5);
-}
-
-function startGame() {
-    const inputName = document.getElementById("playerName").value.trim();
-    if (inputName) playerName = inputName;
-
-    document.getElementById("setup").style.display = "none";
-    document.getElementById("gameContainer").style.display = "block";
-
-    yourScore = 0;
-    currentRound = 1;
-
-    runRound();
-    playClick();
-}
-
-function selectDifficulty(level) {
-    difficulty = level;
-    document.querySelectorAll(".difficulty-button").forEach(btn => btn.classList.remove("selected"));
-    document.getElementById(`${level}Btn`).classList.add("selected");
-    document.getElementById("startBtn").disabled = false;
-}
-
-function runRound() {
-    const deck = shuffle(DECK);
-    yourCard = deck.pop();
-    aiPlayers = [];
-
-    for (let i = 0; i < 3; i++) {
-        const name = AI_NAMES[i + Math.floor(Math.random() * (AI_NAMES.length - 3))];
-        const card = deck.pop();
-        aiPlayers.push(createAI(name, card, difficulty));
+    // An AI's quote. prevQuotes = quotes already on the board (the quant reads them).
+    function makeQuote(p, d, card, prevQuotes, rng = Math.random) {
+        const fair = fairValue(card);
+        let est = fair;
+        if (p.readsTable && prevQuotes.length) {
+            const w = Math.min(0.95, p.trust * d.sharp) * 0.6;
+            est = softRead(card, prevQuotes.map((q) => ({ v: clampCard(impliedCard(q.mid)), w })));
+        }
+        est += gauss(rng) * p.qNoise * d.qNoise;
+        const bluff = rng() < Math.min(0.9, p.bluff * d.bluff);
+        let offset = 0;
+        if (bluff) { // hide the card: high card quotes low, low card quotes high
+            const dir = card >= 10 ? -1 : card <= 5 ? 1 : (rng() < 0.5 ? -1 : 1);
+            offset = dir * uni(p.bluffMag[0], p.bluffMag[1], rng) * d.mag;
+        }
+        const spread = p.spread[0] + Math.floor(rng() * (p.spread[1] - p.spread[0] + 1)) + d.spreadAdd;
+        const bid = Math.round(est + offset - spread / 2);
+        const ask = bid + spread;
+        return { bid, ask, mid: (bid + ask) / 2, spread, bluff, fair, offset: (bid + ask) / 2 - fair };
     }
 
-    document.getElementById("yourCard").innerText = yourCard;
-    document.getElementById("bid").value = "";
-    document.getElementById("ask").value = "";
-    document.getElementById("result").innerHTML = `Round ${currentRound} of ${totalRounds}. Place your quote.`;
-
-    renderAIQuotes();
-    updateScoreDisplay();
-}
-
-function renderAIQuotes() {
-    const list = document.getElementById("aiQuotes");
-    list.innerHTML = "";
-    aiPlayers.forEach(ai => {
-        const li = document.createElement("li");
-        li.innerHTML = ai.narration();
-        list.appendChild(li);
-    });
-}
-
-function updateScoreDisplay() {
-    document.getElementById("scoreDisplay").innerText = `Score: ${yourScore} | Round ${currentRound}/${totalRounds}`;
-}
-
-function submitQuote() {
-    const bidInput = document.getElementById("bid").value.trim();
-    const askInput = document.getElementById("ask").value.trim();
-    const result = document.getElementById("result");
-
-    // ==== Prevent empty or invalid entries ====
-    if (bidInput === "" || askInput === "") {
-        alert("Please enter both a bid and an ask value.");
-        return;
+    // Does this AI trade against your quote? side is from YOUR point of view.
+    // reads = what the AI believes about other players' cards [{v, w}].
+    function decideTrade(p, d, card, aiQ, you, reads, rng = Math.random) {
+        // Quotes are firm: their quote was on the board first, so if yours crosses it
+        // you trade at THEIR price (you lift their ask or hit their bid).
+        if (aiQ.ask <= you.bid) return { side: 'buy', price: aiQ.ask, why: 'firm' };
+        if (aiQ.bid >= you.ask) return { side: 'sell', price: aiQ.bid, why: 'firm' };
+        const est = softRead(card, reads) + gauss(rng) * p.tNoise * d.noise;
+        const edge = p.edge * d.edge;
+        if (est < you.bid - edge) return { side: 'buy', price: you.bid, why: 'value', est }; // they sell to you
+        if (est > you.ask + edge) return { side: 'sell', price: you.ask, why: 'value', est }; // they buy from you
+        return { side: null, why: 'pass', est };
     }
 
-    const bid = Number(bidInput);
-    const ask = Number(askInput);
-
-    if (isNaN(bid) || isNaN(ask) || bid >= ask) {
-        alert("Please enter valid numbers. Bid must be less than Ask.");
-        return;
+    // Settle your fills against the true total T. P&L = position × (T − price).
+    function settle(fills, T) {
+        const rows = fills.map((f) => Object.assign({}, f, { pnl: f.side === 'buy' ? T - f.price : f.price - T }));
+        const total = sum(rows.map((r) => r.pnl));
+        const buys = fills.filter((f) => f.side === 'buy').map((f) => f.price).sort((a, b) => a - b);
+        const sells = fills.filter((f) => f.side === 'sell').map((f) => f.price).sort((a, b) => b - a);
+        const pairs = Math.min(buys.length, sells.length);
+        let locked = 0; // matched buy+sell pairs: profit no matter what T is (arbitrage)
+        for (let i = 0; i < pairs; i++) locked += sells[i] - buys[i];
+        return { rows, total, position: buys.length - sells.length, pairs, locked, open: total - locked };
     }
 
-    playClick();
+    // Best risk-free trade on the AI board: buy one player's ask, sell to another's bid.
+    function bestArb(quotes) {
+        let best = null;
+        quotes.forEach((s, i) => quotes.forEach((b, j) => {
+            if (i !== j && b.bid > s.ask && (!best || b.bid - s.ask > best.profit)) best = { seller: i, buyer: j, buyAt: s.ask, sellAt: b.bid, profit: b.bid - s.ask };
+        }));
+        return best;
+    }
 
-    // ==== Arbitrage Engine ====
-    let roundProfit = 0;
-    let arbitrageFound = false;
+    /* ---------- ranks & badges ---------- */
+    const RANKS = [
+        { xp: 0, name: 'Intern', emoji: '🧃' }, { xp: 100, name: 'Analyst', emoji: '📊' }, { xp: 300, name: 'Associate', emoji: '💼' },
+        { xp: 650, name: 'Trader', emoji: '📈' }, { xp: 1100, name: 'VP', emoji: '🏦' }, { xp: 1700, name: 'Portfolio Manager', emoji: '🧠' },
+        { xp: 2500, name: 'Managing Director', emoji: '💎' }, { xp: 3500, name: 'Legend', emoji: '👑' },
+    ];
+    const rankIndex = (xp) => { let i = 0; RANKS.forEach((r, k) => { if (xp >= r.xp) i = k; }); return i; };
+    const BADGES = [
+        ['first_fill', '🤝', 'First Fill', 'Get a trade filled.'],
+        ['arb', '⚡', 'Arbitrageur', 'Buy low from one trader and sell high to another in the same round.'],
+        ['poker', '🃏', 'Poker Face', 'Quote 4+ away from your fair value and still make money.'],
+        ['read', '🎯', 'Perfect Read', 'Quote mid within 2 of the true total.'],
+        ['flat', '🧘', 'Flat Book', '2+ fills and a net position of zero.'],
+        ['lie', '🕵️', 'Lie Detector', 'Call every bluffer in a round, with no false accusations.'],
+        ['streak3', '🔥', 'Hot Hand', '3 profitable rounds in a row.'],
+        ['sweep', '🧹', 'Clean Sweep', 'Profit in all 5 rounds of a game.'],
+        ['big', '💰', 'Big Swinger', 'Make +60 or more in one game.'],
+        ['hard', '🏔️', 'Hard Money', 'Finish a Hard game in profit.'],
+        ['comeback', '🔄', 'Comeback Kid', 'Be down 15+ during a game and finish in profit.'],
+        ['trader', '📈', 'Made Trader', 'Reach the Trader rank.'],
+        ['vet', '🎖️', 'Desk Veteran', 'Play 10 games.'],
+        ['legend', '👑', 'Legend', 'Reach Legend rank.'],
+    ].map(([id, emoji, name, desc]) => ({ id, emoji, name, desc }));
 
-    // Only count arbitrage if YOUR quote enables it
-    aiPlayers.forEach(seller => {
-        aiPlayers.forEach(buyer => {
-            if (seller.ask < buyer.bid) {
-                if (bid <= seller.ask && ask >= buyer.bid) {
-                    const profit = buyer.bid - seller.ask;
-                    if (profit > roundProfit) {
-                        roundProfit = profit;
-                        arbitrageFound = true;
-                    }
-                }
-            }
+    const TG = { DECK, DECK_SUM, DECK_N, IN_PLAY, HIDDEN, FV_BASE, FV_SLOPE, NO_INFO, fairValue, impliedCard, clampCard, fairGivenKnown, softRead, shuffle, sample, gauss, deal, makeQuote, decideTrade, settle, bestArb, NAMES, PERSONAS, DIFFS, RANKS, rankIndex, BADGES };
+    if (typeof module !== 'undefined' && module.exports) module.exports = TG;
+    if (typeof document === 'undefined') return;
+
+    /* ================= 2. BROWSER UI ================= */
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const num = (x, d = 1) => { const p = 10 ** d; const r = Math.round(x * p) / p; return (r < 0 ? '−' : '') + Math.abs(r); };
+    const signed = (x, d = 0) => { const p = 10 ** d; const r = Math.round(x * p) / p; return (r > 0 ? '+' : r < 0 ? '−' : '±') + Math.abs(r); };
+    const cardTxt = (v) => (v < 0 ? '−' + Math.abs(v) : String(v));
+    const qTxt = (q) => `${num(q.bid, 0)}–${num(q.ask, 0)}`;
+    const pnlCls = (x) => (x > 0 ? 'pos' : x < 0 ? 'neg' : 'flat');
+    const CANCEL = { cancelled: true };
+
+    function md(s) { // same highlight markup as the Mental Math Tricks Trainer
+        return esc(s)
+            .replace(/\[\[(.+?)\]\]/g, '<b class="chg">$1</b>')
+            .replace(/\{\{(.+?)\}\}/g, '<b class="mov">$1</b>')
+            .replace(/«(.+?)»/g, '<span class="lbl">$1</span>')
+            .replace(/⦅(.+?)⦆/g, '<b class="pa">$1</b>')
+            .replace(/⦃(.+?)⦄/g, '<b class="pb">$1</b>')
+            .replace(/⦗(.+?)⦘/g, '<b class="pc">$1</b>')
+            .replace(/ → /g, ' <span class="arr">→</span> ')
+            .replace(/ \| /g, ' <span class="bar">|</span> ');
+    }
+
+    /* ---------- storage ---------- */
+    const KEY = 'tradingGame.v2';
+    const DEFAULT = () => ({ games: 0, wins: 0, rounds: 0, totalPnl: 0, bestGame: null, worstGame: null, xp: 0, bestStreak: 0, arbs: 0, bluffsCaught: 0, badges: {}, history: [], settings: { diff: 'medium', timer: 0, sound: true, fast: false, name: '' } });
+    function loadStore() {
+        try {
+            const s = JSON.parse(localStorage.getItem(KEY));
+            if (s && typeof s === 'object') { const d = DEFAULT(); return Object.assign(d, s, { settings: Object.assign(d.settings, s.settings || {}), badges: s.badges || {}, history: Array.isArray(s.history) ? s.history : [] }); }
+        } catch (e) { /* corrupted: start fresh */ }
+        return DEFAULT();
+    }
+    let store = loadStore();
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode */ } };
+
+    /* ---------- sound ---------- */
+    const sfx = { click: new Audio('click.mp3'), success: new Audio('success.mp3') };
+    function play(name, vol) {
+        if (!store.settings.sound) return;
+        try { const a = sfx[name].cloneNode(); a.volume = vol != null ? vol : name === 'click' ? 0.35 : 0.6; const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
+    }
+    let actx = null;
+    function beep(f = 660, dur = 0.08, type = 'sine', vol = 0.05) {
+        if (!store.settings.sound) return;
+        try {
+            actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+            const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+            o.type = type; o.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+        } catch (e) { /* no audio */ }
+    }
+
+    /* ---------- timing (every await checks the game wasn't quit) ---------- */
+    let RUN = 0;
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const speed = () => (store.settings.fast ? 0.45 : 1) * (reduced ? 0.5 : 1);
+    const wait = (ms, id) => new Promise((res, rej) => setTimeout(() => (id === RUN ? res() : rej(CANCEL)), ms * speed()));
+    const guard = (p) => p.catch((e) => { if (e !== CANCEL) throw e; });
+
+    /* ---------- game state ---------- */
+    let S = { phase: 'start' };
+    const D = () => DIFFS[S.diff];
+
+    function show(id) {
+        ['startScreen', 'gameScreen', 'summaryScreen'].forEach((x) => { $(x).hidden = x !== id; });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    /* ================= START SCREEN ================= */
+    function renderStart() {
+        S.phase = 'start';
+        const st = store.settings;
+        $('nameIn').value = st.name || '';
+        document.querySelectorAll('#diffPick button').forEach((b) => b.classList.toggle('selected', b.dataset.diff === st.diff));
+        $('diffDesc').textContent = DIFFS[st.diff].desc;
+        document.querySelectorAll('#timerPick button').forEach((b) => b.classList.toggle('selected', +b.dataset.t === st.timer));
+        $('fastChk').checked = !!st.fast;
+        const ri = rankIndex(store.xp), r = RANKS[ri];
+        $('startRank').innerHTML = `<div class="rank-emoji">${r.emoji}</div><div><div class="muted small">Your desk title</div><div class="rank-name">${esc(r.name)}</div>${xpBar()}</div>` +
+            `<div class="mini-stats"><span><b>${store.games}</b> games</span><span><b class="${pnlCls(store.totalPnl)}">${signed(store.totalPnl)}</b> lifetime P&amp;L</span><span><b>${Object.keys(store.badges).length}</b>/${BADGES.length} badges</span></div>`;
+        setTicker(['WELCOME TO THE FLOOR', 'DECK: −10, 1–15, 20', 'Σ DECK = 130', '8 CARDS MAKE THE MARKET', 'NO-INFO FAIR ≈ 61.2', 'QUOTE BID–ASK', 'BLUFF OR BE READ'].map((t) => `<span class="tk">${t}</span>`));
+        show('startScreen');
+        renderRankChip();
+    }
+    function xpBar() {
+        const ri = rankIndex(store.xp), cur = RANKS[ri], next = RANKS[ri + 1];
+        if (!next) return `<div class="xpbar"><i style="width:100%"></i></div><div class="muted small">${store.xp} XP · max rank</div>`;
+        const pct = Math.round((store.xp - cur.xp) / (next.xp - cur.xp) * 100);
+        return `<div class="xpbar"><i style="width:${pct}%"></i></div><div class="muted small">${store.xp} XP · ${next.xp - store.xp} to ${next.emoji} ${esc(next.name)}</div>`;
+    }
+    function renderRankChip() {
+        const r = RANKS[rankIndex(store.xp)];
+        $('rankChip').innerHTML = `<span class="re">${r.emoji}</span><span class="rn">${esc(r.name)}</span><span class="rx">${store.xp} XP</span>`;
+        $('soundBtn').textContent = store.settings.sound ? '🔊' : '🔇';
+        $('soundBtn').setAttribute('aria-pressed', String(store.settings.sound));
+    }
+
+    /* ================= GAME ================= */
+    function startGame() {
+        const st = store.settings;
+        st.name = $('nameIn').value.trim().slice(0, 16);
+        save();
+        RUN++;
+        const names = sample(NAMES, N_AI);              // no duplicate names
+        const kinds = shuffle(Object.keys(PERSONAS));     // one of each personality
+        S = {
+            phase: 'deal', diff: st.diff, timer: st.timer, name: st.name || 'You', round: 0,
+            seats: names.map((n, i) => ({ name: n, kind: kinds[i], p: PERSONAS[kinds[i]], hist: [] })),
+            rounds: [], cum: [0], gamePnl: 0, gameXp: 0, newBadges: [], streak: 0, bestStreakGame: 0, minPnl: 0, yourBluffs: 0,
+        };
+        play('click');
+        buildTable();
+        show('gameScreen');
+        guard(nextRound());
+    }
+
+    function buildTable() {
+        $('seats').innerHTML = S.seats.map((s, i) => `
+            <div class="seat" id="seat${i}" style="grid-area:s${i};--pc:${s.p.color}">
+              <div class="seat-head">
+                <div class="avatar" title="${esc(s.p.blurb)}">${s.p.emoji}</div>
+                <div class="who"><div class="sname">${esc(s.name)}</div><div class="stag">${esc(s.p.label)}</div></div>
+                <button class="callbtn" id="call${i}" data-i="${i}" title="Call ${esc(s.name)} a bluffer (key ${i + 1})" aria-pressed="false">🕵️<kbd>${i + 1}</kbd></button>
+              </div>
+              <div class="seat-body">
+                <div class="cardslot" id="aicard${i}"></div>
+                <div class="bubble" id="bubble${i}"><span class="muted">…</span></div>
+              </div>
+              <div class="seat-foot"><div class="hist" id="hist${i}"></div><div class="stamp" id="stamp${i}"></div></div>
+            </div>`).join('');
+        document.querySelectorAll('.callbtn').forEach((b) => { b.onclick = () => toggleCall(+b.dataset.i); });
+        $('meName').textContent = S.name;
+        $('diffTag').textContent = `${D().emoji} ${D().label}`;
+        renderChart($('pnlChart'), S.cum);
+    }
+
+    function cardHTML(v, up, extra = '') {
+        const cls = v < 0 ? 'neg' : v >= 20 ? 'gold' : v >= 13 ? 'hi' : '';
+        return `<div class="pcard ${cls} ${up ? 'up' : ''} ${extra}"><div class="inner">
+            <div class="face back"></div>
+            <div class="face front"><span class="c tl">${cardTxt(v)}</span><span class="v">${cardTxt(v)}</span><span class="c br">${cardTxt(v)}</span></div>
+        </div></div>`;
+    }
+    const flip = (slot) => { const c = slot.querySelector('.pcard'); if (c) c.classList.add('up'); beep(520, 0.05, 'triangle', 0.04); };
+
+    function banner(text, cls = '') { const b = $('banner'); b.className = 'banner show ' + cls; b.innerHTML = text; }
+
+    async function nextRound() {
+        const id = RUN;
+        S.round++;
+        S.phase = 'deal';
+        const dl = deal();
+        S.deal = dl; S.quotes = []; S.order = shuffle([0, 1, 2, 3]); S.calls = new Set(); S.you = null; S.fills = []; S.hintShown = 0;
+        S.fair = fairValue(dl.you);
+        $('debrief').hidden = true; $('nextBtn').hidden = true;
+        $('blotter').innerHTML = '<li class="muted">No trades yet this round.</li>';
+        $('hud').innerHTML = hudHTML();
+        S.seats.forEach((s, i) => {
+            $('aicard' + i).innerHTML = cardHTML(dl.ai[i], false, 'deal');
+            $('aicard' + i).firstElementChild.style.animationDelay = `${i * 110 * speed()}ms`;
+            $('bubble' + i).innerHTML = '<span class="muted">waiting…</span>';
+            $('bubble' + i).className = 'bubble';
+            $('stamp' + i).className = 'stamp'; $('stamp' + i).textContent = '';
+            $('seat' + i).classList.remove('active', 'filled-buy', 'filled-sell', 'is-bluff', 'is-straight');
+            $('call' + i).classList.remove('on', 'right', 'wrong'); $('call' + i).setAttribute('aria-pressed', 'false');
+            renderHist(i);
         });
-    });
+        $('centreCards').innerHTML = dl.centre.map((v, k) => cardHTML(v, false, 'deal').replace('class="pcard', `style="animation-delay:${(450 + k * 110) * speed()}ms" class="pcard`)).join('');
+        $('myCard').innerHTML = cardHTML(dl.you, false, 'deal big');
+        $('sumVal').textContent = '?'; $('sumBox').className = 'sumbox';
+        $('sumSteps').textContent = '';
+        lockDesk(true);
+        $('deskMsg').innerHTML = '';
+        setBoard(); setTicker();
+        renderMath();
+        banner(`Round ${S.round} of ${ROUNDS} · Dealing…`);
+        play('click', 0.25);
+        await wait(900, id);
+        flip($('myCard'));
+        banner(`Your card: <b>${cardTxt(dl.you)}</b> · Traders are quoting…`);
+        await wait(500, id);
 
-    let output = "";
-
-    if (arbitrageFound) {
-        output += `<strong>💰 Arbitrage Opportunity:</strong><br>`;
-        output += `Your quote enabled a profitable buy-sell spread.<br>`;
-        output += `<strong>Profit:</strong> ${roundProfit}<br><br>`;
-        playSuccess();
-    } else {
-        output += `No arbitrage this round.<br><em>Everyone's playing tight or bluffing well.</em>`;
+        S.phase = 'aiquotes';
+        for (const i of S.order) {
+            const seat = S.seats[i];
+            $('seat' + i).classList.add('active');
+            $('bubble' + i).innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
+            await wait(550 + Math.random() * 350, id);
+            const q = makeQuote(seat.p, D(), dl.ai[i], S.quotes.filter(Boolean));
+            q.seat = i;
+            const tellTrue = Math.random() < D().tell;
+            const lines = (q.bluff === tellTrue) ? seat.p.bluff : seat.p.honest;
+            q.tell = lines[Math.floor(Math.random() * lines.length)];
+            q.tellTrue = tellTrue;
+            S.quotes[i] = q;
+            $('bubble' + i).innerHTML = esc(q.tell).replace(/\{q\}/g, `<b class="q">${qTxt(q)}</b>`);
+            $('bubble' + i).classList.add('said');
+            $('seat' + i).classList.remove('active');
+            beep(880, 0.05, 'square', 0.025);
+            setBoard(i); setTicker();
+            await wait(250, id);
+        }
+        renderMath();
+        startQuotePhase();
     }
 
-    // ==== Bluff Feedback ====
-    const expected = BASE_EXPECTED_TOTAL - DECK_AVG + yourCard;
-    const honestQuote = Math.floor(expected);
-    const tooHonest = (bid <= honestQuote - 1 && ask >= honestQuote + 1);
-
-    if (tooHonest) {
-        output += `<br><br><strong>⚠️ Feedback:</strong> Your quote closely matches your card. Be careful not to give away your hand.`;
+    function hudHTML() {
+        const dots = Array.from({ length: ROUNDS }, (_, k) => {
+            const r = S.rounds[k];
+            return `<i class="rdot ${r ? pnlCls(r.pnl) : k === S.round - 1 ? 'cur' : ''}" title="Round ${k + 1}${r ? ': ' + signed(r.pnl) : ''}"></i>`;
+        }).join('');
+        return `<span class="hud-round">Round <b>${S.round}</b>/${ROUNDS} ${dots}</span>` +
+            `<span>P&amp;L <b class="${pnlCls(S.gamePnl)}">${signed(S.gamePnl)}</b></span>` +
+            `<span>XP <b>+${S.gameXp}</b></span>` +
+            (S.streak >= 2 ? `<span class="streak">🔥 ${S.streak}</span>` : '');
     }
 
-    yourScore += roundProfit;
-    result.innerHTML = output;
-    updateScoreDisplay();
-
-    if (currentRound < totalRounds) {
-        currentRound++;
-        setTimeout(runRound, 3000);
-    } else {
-        setTimeout(showFinalResult, 3500);
+    function renderHist(i) {
+        const h = S.seats[i].hist;
+        const bl = h.filter((x) => x.bluff).length;
+        $('hist' + i).innerHTML = h.map((x) => `<i class="hd ${x.bluff ? 'b' : 's'}" title="R${x.round}: card ${cardTxt(x.card)}, quoted ${x.q} (fair ${num(x.fair)}) → ${x.bluff ? 'BLUFF' : 'straight'}"></i>`).join('') +
+            (h.length ? `<span class="hist-txt">bluffed ${bl}/${h.length}</span>` : '<span class="hist-txt muted">no history</span>');
     }
-}
 
-function showFinalResult() {
-    document.getElementById("result").innerHTML = `
-    <h3>🏁 Game Over</h3>
-    <p>Total Profit: <strong>${yourScore}</strong></p>
-    <button onclick="resetGame()">🔁 Play Again</button>
-  `;
-}
+    function toggleCall(i) {
+        if (!['aiquotes', 'quote'].includes(S.phase)) return;
+        if (S.calls.has(i)) S.calls.delete(i); else S.calls.add(i);
+        const on = S.calls.has(i);
+        $('call' + i).classList.toggle('on', on);
+        $('call' + i).setAttribute('aria-pressed', String(on));
+        beep(on ? 740 : 440, 0.05, 'triangle', 0.04);
+    }
 
-function resetGame() {
-    document.getElementById("gameContainer").style.display = "none";
-    document.getElementById("setup").style.display = "block";
-    document.getElementById("playerName").value = "";
-    document.querySelectorAll(".difficulty-button").forEach(btn => btn.classList.remove("selected"));
-    document.getElementById("startBtn").disabled = true;
-    yourScore = 0;
-    playClick();
-}
+    /* ---------- the quote board & ticker ---------- */
+    function setBoard(flash) {
+        const rows = S.seats.map((s, i) => {
+            const q = S.quotes[i];
+            return `<tr class="${flash === i ? 'flash' : ''}"><td>${s.p.emoji} ${esc(s.name.toUpperCase())}</td>` +
+                (q ? `<td class="bid">${q.bid}</td><td class="ask">${q.ask}</td><td class="sp">${q.spread}</td>` : '<td class="bid">--</td><td class="ask">--</td><td class="sp">-</td>') + '</tr>';
+        });
+        const y = S.you || liveQuote();
+        rows.push(`<tr class="me ${flash === 'you' ? 'flash' : ''}"><td>⭐ ${esc(S.name.toUpperCase())}</td>` +
+            (y ? `<td class="bid">${y.bid}</td><td class="ask">${y.ask}</td><td class="sp">${y.ask - y.bid}</td>` : '<td class="bid">--</td><td class="ask">--</td><td class="sp">-</td>') + '</tr>');
+        $('board').innerHTML = `<thead><tr><th>TRADER</th><th>BID</th><th>ASK</th><th>SPR</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+        const a = S.quotes.filter(Boolean).length === N_AI ? bestArb(S.quotes) : null;
+        $('boardNote').innerHTML = a ? `⚡ Board is crossed: ${esc(S.seats[a.seller].name)} sells @${a.buyAt}, ${esc(S.seats[a.buyer].name)} buys @${a.sellAt}` : '';
+    }
+    function setTicker(items) {
+        if (!items) {
+            items = [`<span class="tk">ROUND ${S.round}/${ROUNDS}</span>`].concat(S.seats.map((s, i) => {
+                const q = S.quotes[i];
+                if (!q) return `<span class="tk"><b>${esc(s.name.toUpperCase())}</b> --</span>`;
+                const up = q.mid > NO_INFO;
+                return `<span class="tk"><b>${esc(s.name.toUpperCase())}</b> ${qTxt(q)} <i class="${up ? 'up' : 'dn'}">${up ? '▲' : '▼'}${num(Math.abs(q.mid - NO_INFO))}</i></span>`;
+            }));
+            if (S.you) items.push(`<span class="tk me"><b>${esc(S.name.toUpperCase())}</b> ${qTxt(S.you)}</span>`);
+            if (S.T != null && S.phase !== 'aiquotes' && S.phase !== 'quote') items.push(`<span class="tk">Σ SETTLE ${S.T}</span>`);
+        }
+        const html = items.join('<span class="sep">◆</span>') + '<span class="sep">◆</span>';
+        $('ticker').innerHTML = `<div class="ticker-move">${html}${html}</div>`;
+    }
 
-function showHint() {
-    const expected = BASE_EXPECTED_TOTAL - DECK_AVG + yourCard;
-    const bid = Math.floor(expected - 1);
-    const ask = Math.floor(expected + 1);
+    /* ---------- your quote ---------- */
+    function startQuotePhase() {
+        S.phase = 'quote';
+        const base = Math.round(NO_INFO);
+        $('bidIn').value = base - 1; $('askIn').value = base + 1;
+        lockDesk(false);
+        updateSpread();
+        banner(`Your turn: quote a two-way price · <span class="muted">Enter to send</span>`, 'go');
+        $('deskMsg').innerHTML = `Pre-filled with the no-info market ${base - 1}–${base + 1}. Adjust it with your card and your reads. <span class="muted">↑/↓ move it · ←/→ spread · 1–4 call bluffs · H math desk</span>`;
+        startTimer();
+    }
+    function lockDesk(lock) {
+        ['bidIn', 'askIn', 'quoteBtn'].forEach((id) => { $(id).disabled = lock; });
+        document.querySelectorAll('.stepbtn').forEach((b) => { b.disabled = lock; });
+        $('desk').classList.toggle('locked', lock);
+    }
+    function liveQuote() {
+        const b = Number($('bidIn').value), a = Number($('askIn').value);
+        if ($('bidIn').value === '' || $('askIn').value === '' || !isFinite(b) || !isFinite(a)) return null;
+        return { bid: Math.round(b), ask: Math.round(a) };
+    }
+    function readQuote() {
+        const q = liveQuote();
+        if (!q) return { error: 'Enter both a bid and an ask.' };
+        if (q.bid >= q.ask) return { error: 'Your bid must be below your ask (you buy low, sell high).' };
+        if (q.bid < -40 || q.ask > 200) return { error: 'Keep it realistic: the total is always between 33 and 113.' };
+        return { quote: Object.assign(q, { mid: (q.bid + q.ask) / 2 }) };
+    }
+    function updateSpread() {
+        const q = liveQuote();
+        if (!q) { $('spreadInfo').innerHTML = '<span class="muted">—</span>'; return; }
+        const sp = q.ask - q.bid, mid = (q.bid + q.ask) / 2;
+        const vsFair = mid - S.fair;
+        let tag = '';
+        if (sp <= 0) tag = '<span class="neg">bid ≥ ask!</span>';
+        else if (sp > 8) tag = '<span class="warn">wide: most traders will pass</span>';
+        else if (sp <= 4) tag = '<span class="pos">tight</span>';
+        $('spreadInfo').innerHTML = `<div>spread <b>${sp}</b> · mid <b>${num(mid)}</b></div><div class="small">${tag}${S.hintShown >= 5 ? ` <span class="muted">· ${signed(vsFair, 1)} vs fair</span>` : ''}</div>`;
+        if (S.phase === 'quote') setBoard();
+    }
+    function nudge(which, d) {
+        if (S.phase !== 'quote') return;
+        const b = $('bidIn'), a = $('askIn');
+        if (which === 'bid' || which === 'both') b.value = (Number(b.value) || 0) + d;
+        if (which === 'ask' || which === 'both') a.value = (Number(a.value) || 0) + d;
+        if (which === 'wide') { b.value = (Number(b.value) || 0) - d; a.value = (Number(a.value) || 0) + d; if (Number(a.value) <= Number(b.value)) { b.value = Number(b.value) - d; a.value = Number(a.value) + d; } }
+        beep(600 + d * 40, 0.03, 'sine', 0.03);
+        updateSpread();
+    }
 
-    alert(
-        `💡 Hint Based on Your Card (${yourCard})\n\n` +
-        `Expected total ≈ ${expected.toFixed(1)}\n` +
-        `Neutral quote would be: ${bid}–${ask}\n\n` +
-        `You can quote tighter, bluff, or overprice depending on strategy.\nTry to mask your card!`
-    );
-}
+    /* ---------- timer ---------- */
+    let timerH = null;
+    function startTimer() {
+        stopTimer();
+        const bar = $('timerBar');
+        if (!S.timer) { bar.hidden = true; return; }
+        bar.hidden = false;
+        const end = Date.now() + S.timer * 1000, id = RUN;
+        let lastSec = null;
+        timerH = setInterval(() => {
+            if (id !== RUN || S.phase !== 'quote') return stopTimer();
+            const left = Math.max(0, end - Date.now()), sec = Math.ceil(left / 1000);
+            bar.firstElementChild.style.width = (left / (S.timer * 1000) * 100) + '%';
+            bar.lastElementChild.textContent = sec + 's';
+            bar.classList.toggle('low', sec <= 5);
+            if (sec <= 5 && sec !== lastSec && sec > 0) beep(1000, 0.04, 'square', 0.03);
+            lastSec = sec;
+            if (left <= 0) { stopTimer(); guard(submitQuote(true)); }
+        }, 100);
+    }
+    function stopTimer() { if (timerH) clearInterval(timerH); timerH = null; }
 
-function toggleSound() {
-    soundMuted = !soundMuted;
-    document.getElementById("muteBtn").innerText = soundMuted ? "🔇 Sound Off" : "🔊 Sound On";
-}
+    /* ---------- fills ---------- */
+    async function submitQuote(fromTimer) {
+        if (S.phase !== 'quote') return;
+        const r = readQuote();
+        if (r.error && !fromTimer) {
+            $('deskMsg').innerHTML = `<span class="neg">⚠ ${esc(r.error)}</span>`;
+            $('desk').classList.remove('shake'); void $('desk').offsetWidth; $('desk').classList.add('shake');
+            beep(180, 0.15, 'sawtooth', 0.04);
+            return;
+        }
+        const id = RUN;
+        stopTimer(); lockDesk(true);
+        S.phase = 'fill';
+        S.froze = !!r.error;
+        S.you = r.error ? null : r.quote;
+        if (S.you) { play('click'); setBoard('you'); setTicker(); }
+        S.fills = [];
+        if (S.froze) {
+            banner('⏰ Time! You froze and sat this round out.', 'bad');
+            $('deskMsg').innerHTML = '<span class="warn">No valid quote when the clock ran out, so nobody traded with you.</span>';
+            await wait(1100, id);
+        } else {
+            banner('Traders are deciding whether to hit you…');
+            const yourTrust = 1 - D().learn * (S.yourBluffs / Math.max(1, S.round - 1));
+            S.yourTrust = Math.max(0.05, yourTrust);
+            $('blotter').innerHTML = '';
+            for (const i of S.order) {
+                const seat = S.seats[i], q = S.quotes[i], w = Math.min(0.95, seat.p.trust * D().sharp);
+                const reads = S.seats.map((_, j) => j).filter((j) => j !== i).map((j) => ({ v: clampCard(impliedCard(S.quotes[j].mid)), w: w * 0.6 }));
+                reads.push({ v: clampCard(impliedCard(S.you.mid)), w: w * S.yourTrust });
+                $('seat' + i).classList.add('active');
+                $('bubble' + i).innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
+                await wait(420 + Math.random() * 250, id);
+                const dec = decideTrade(seat.p, D(), S.deal.ai[i], q, S.you, reads);
+                dec.seat = i; S.quotes[i].decision = dec;
+                $('seat' + i).classList.remove('active');
+                $('bubble' + i).innerHTML = esc(q.tell).replace(/\{q\}/g, `<b class="q">${qTxt(q)}</b>`);
+                const st = $('stamp' + i);
+                if (dec.side) {
+                    S.fills.push({ seat: i, side: dec.side, price: dec.price, why: dec.why });
+                    const youBuy = dec.side === 'buy';
+                    st.className = 'stamp show ' + (youBuy ? 'buy' : 'sell');
+                    st.textContent = youBuy ? `SELLS YOU @${dec.price}` : `BUYS FROM YOU @${dec.price}`;
+                    $('seat' + i).classList.add(youBuy ? 'filled-buy' : 'filled-sell');
+                    flyChip($('seat' + i), $('meSeat'), youBuy ? `+1 @${dec.price}` : `−1 @${dec.price}`, youBuy ? 'buy' : 'sell', !youBuy);
+                    beep(youBuy ? 660 : 520, 0.09, 'triangle', 0.05);
+                    blot(`<b>${esc(seat.name)}</b> ${youBuy ? 'sold you 1 @' : 'bought 1 from you @'}<b>${dec.price}</b>${dec.why === 'firm' ? ' <span class="muted">(your quote crossed theirs: their price)</span>' : ''}`, youBuy ? 'buy' : 'sell');
+                } else {
+                    st.className = 'stamp show pass'; st.textContent = 'PASS';
+                    blot(`<b>${esc(seat.name)}</b> passed`, 'pass');
+                }
+                await wait(380, id);
+            }
+            const pos = S.fills.filter((f) => f.side === 'buy').length - S.fills.filter((f) => f.side === 'sell').length;
+            $('deskMsg').innerHTML = `Fills: <b>${S.fills.length}</b> · net position <b>${pos > 0 ? '+' : ''}${pos}</b> ${pos > 0 ? '(long: you win if the total is high)' : pos < 0 ? '(short: you win if the total is low)' : S.fills.length ? '(flat: hedged!)' : ''}`;
+            if (Math.abs(S.you.mid - S.fair) >= 4) S.yourBluffs++;
+        }
+        await reveal(id);
+    }
+    function blot(html, cls) { $('blotter').insertAdjacentHTML('beforeend', `<li class="${cls}">${html}</li>`); }
+
+    function flyChip(fromEl, toEl, text, cls, reverse) {
+        if (reduced) return;
+        const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
+        let from = [a.left + a.width / 2, a.top + a.height / 2], to = [b.left + b.width / 2, b.top + b.height / 3];
+        if (reverse) [from, to] = [to, from];
+        const chip = document.createElement('div');
+        chip.className = 'chip-fly ' + cls; chip.textContent = text;
+        document.body.appendChild(chip);
+        const anim = chip.animate([
+            { transform: `translate(${from[0]}px,${from[1]}px) translate(-50%,-50%) scale(.5)`, opacity: 0 },
+            { opacity: 1, offset: 0.15 },
+            { transform: `translate(${to[0]}px,${to[1]}px) translate(-50%,-50%) scale(1.1)`, opacity: 1, offset: 0.85 },
+            { transform: `translate(${to[0]}px,${to[1]}px) translate(-50%,-50%) scale(.8)`, opacity: 0 },
+        ], { duration: 800 * speed(), easing: 'cubic-bezier(.5,0,.3,1)' });
+        anim.onfinish = () => chip.remove();
+    }
+
+    /* ---------- showdown ---------- */
+    function tween(el, from, to, ms) {
+        return new Promise((res) => {
+            const t0 = performance.now(), dur = ms * speed();
+            const step = (t) => {
+                const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+                el.textContent = cardTxt(Math.round(from + (to - from) * e));
+                if (k < 1) requestAnimationFrame(step); else res();
+            };
+            requestAnimationFrame(step);
+        });
+    }
+    async function reveal(id) {
+        S.phase = 'reveal';
+        banner('🃏 Showdown: flipping every card…');
+        let running = S.deal.you;
+        const parts = [cardTxt(S.deal.you)];
+        $('sumVal').textContent = cardTxt(running);
+        $('sumSteps').textContent = parts.join(' + ');
+        await wait(400, id);
+        for (const i of S.order) {
+            flip($('aicard' + i));
+            const q = S.quotes[i];
+            $('seat' + i).classList.add(q.bluff ? 'is-bluff' : 'is-straight');
+            const called = S.calls.has(i);
+            if (called || q.bluff) $('call' + i).classList.add(called === q.bluff ? 'right' : 'wrong');
+            const prev = running; running += S.deal.ai[i];
+            parts.push(cardTxt(S.deal.ai[i]));
+            $('sumSteps').textContent = parts.join(' + ');
+            tween($('sumVal'), prev, running, 300);
+            await wait(420, id);
+        }
+        banner('…and the three centre cards');
+        const cc = $('centreCards').children;
+        for (let k = 0; k < N_CENTRE; k++) {
+            cc[k].classList.add('up'); beep(400 + k * 120, 0.08, 'triangle', 0.05);
+            const prev = running; running += S.deal.centre[k];
+            parts.push(cardTxt(S.deal.centre[k]));
+            $('sumSteps').textContent = parts.join(' + ');
+            await tween($('sumVal'), prev, running, 420);
+            await wait(260, id);
+        }
+        S.T = running;
+        $('sumBox').classList.add('final');
+        banner(`True total: <b>${S.T}</b> · you guessed ${S.you ? 'mid ' + num(S.you.mid) : 'nothing'} · fair was ${num(S.fair)}`);
+        setTicker();
+        await wait(650, id);
+        scoreRound();
+    }
+
+    /* ---------- scoring ---------- */
+    function award(id) {
+        if (store.badges[id]) return;
+        store.badges[id] = Date.now();
+        S.newBadges.push(id);
+        const b = BADGES.find((x) => x.id === id);
+        toast(`<span class="te">${b.emoji}</span><div><b>Badge unlocked: ${esc(b.name)}</b><div class="small">${esc(b.desc)}</div></div>`, 'badge');
+        play('success', 0.4);
+    }
+    function addXp(n) {
+        const before = rankIndex(store.xp);
+        store.xp += n; S.gameXp += n;
+        const after = rankIndex(store.xp);
+        if (after > before) {
+            const r = RANKS[after];
+            toast(`<span class="te">${r.emoji}</span><div><b>Promoted to ${esc(r.name)}!</b><div class="small">${store.xp} XP on the desk</div></div>`, 'rank');
+            if (r.name === 'Trader') award('trader');
+            if (r.name === 'Legend') award('legend');
+        }
+        renderRankChip();
+    }
+
+    function scoreRound() {
+        const T = S.T, d = D();
+        const st = settle(S.fills, T);
+        const board = bestArb(S.quotes);
+        const bluffers = S.quotes.map((q, i) => (q.bluff ? i : -1)).filter((i) => i >= 0);
+        const correctCalls = [...S.calls].filter((i) => S.quotes[i].bluff).length;
+        const wrongCalls = S.calls.size - correctCalls;
+        const perfect = !!S.you && Math.abs(S.you.mid - T) <= 2;
+        const youBluffed = !!S.you && Math.abs(S.you.mid - S.fair) >= 4;
+        const arb = st.pairs > 0 && st.locked > 0;
+
+        const xpParts = [];
+        if (S.you) xpParts.push(['Quoted a market', 5]);
+        if (S.you && S.you.ask - S.you.bid <= 4) xpParts.push(['Tight spread (≤4)', 5]);
+        if (st.total > 0) xpParts.push(['Profit', Math.min(40, Math.round(st.total * 2))]);
+        if (arb) xpParts.push(['Arbitrage', 15]);
+        if (perfect) xpParts.push(['Perfect read', 15]);
+        if (correctCalls) xpParts.push([`Bluff calls ×${correctCalls}`, correctCalls * 5]);
+        const xpRaw = xpParts.reduce((a, p) => a + p[1], 0);
+        const xp = Math.round(xpRaw * d.xp);
+
+        S.gamePnl += st.total;
+        S.cum.push(S.gamePnl);
+        S.minPnl = Math.min(S.minPnl, S.gamePnl);
+        S.streak = st.total > 0 ? S.streak + 1 : 0;
+        S.bestStreakGame = Math.max(S.bestStreakGame, S.streak);
+        const rec = { round: S.round, card: S.deal.you, fair: S.fair, you: S.you, T, st, board, perfect, youBluffed, arb, correctCalls, wrongCalls, bluffers, xp, xpParts, pnl: st.total, froze: S.froze };
+        S.rounds.push(rec);
+        S.seats.forEach((s, i) => { const q = S.quotes[i]; s.hist.push({ round: S.round, card: S.deal.ai[i], q: qTxt(q), fair: q.fair, bluff: q.bluff, offset: q.offset }); renderHist(i); });
+
+        store.rounds++;
+        if (arb) store.arbs++;
+        store.bluffsCaught += correctCalls;
+        store.bestStreak = Math.max(store.bestStreak, S.streak);
+        const before = S.newBadges.length;
+        if (S.fills.length) award('first_fill');
+        if (arb) award('arb');
+        if (youBluffed && st.total > 0) award('poker');
+        if (perfect) award('read');
+        if (S.fills.length >= 2 && st.position === 0) award('flat');
+        if (bluffers.length && correctCalls === bluffers.length && !wrongCalls) award('lie');
+        if (S.streak >= 3) award('streak3');
+        addXp(xp);
+        save();
+        rec.badges = S.newBadges.slice(before);
+
+        $('hud').innerHTML = hudHTML();
+        renderChart($('pnlChart'), S.cum);
+        if (st.total > 0) play('success'); else if (st.total < 0) { beep(220, 0.25, 'sawtooth', 0.05); setTimeout(() => beep(160, 0.3, 'sawtooth', 0.05), 180); }
+        buildDebrief(rec);
+        showPnl(rec);
+        S.phase = 'pnl';
+    }
+
+    function showPnl(rec) {
+        const st = rec.st, name = (i) => esc(S.seats[i].name);
+        const rows = st.rows.map((r) => `<tr><td>${r.side === 'buy' ? `Bought from ${name(r.seat)} @${r.price}` : `Sold to ${name(r.seat)} @${r.price}`}</td>` +
+            `<td class="muted">${r.side === 'buy' ? `${rec.T} − ${r.price}` : `${r.price} − ${rec.T}`}</td><td class="${pnlCls(r.pnl)}">${signed(r.pnl)}</td></tr>`).join('');
+        const arbLine = st.pairs ? `<div class="arbline">${st.locked > 0 ? '⚡' : '•'} ${st.pairs} matched buy/sell pair${st.pairs > 1 ? 's' : ''}: <b class="${pnlCls(st.locked)}">${signed(st.locked)}</b> locked in no matter the total${st.pairs < st.rows.length ? ` · open position ${st.position > 0 ? '+' : ''}${st.position} made <b class="${pnlCls(st.open)}">${signed(st.open)}</b>` : ''}</div>` : '';
+        const title = rec.froze ? '⏰ Sat out' : st.rows.length === 0 ? '😶 No fills' : st.total > 0 ? '💚 Profit' : st.total < 0 ? '🔻 Loss' : '➖ Flat';
+        $('pnlBody').innerHTML = `
+            <div class="pnl-title">${title} · Round ${rec.round}/${ROUNDS}</div>
+            <div class="pnl-big ${pnlCls(st.total)}" id="pnlBig">${signed(0)}</div>
+            <div class="muted">True total <b>${rec.T}</b> · P&amp;L per lot = position × (true total − price)</div>
+            ${rows ? `<table class="breakdown"><tbody>${rows}</tbody><tfoot><tr><td>Round P&amp;L</td><td></td><td class="${pnlCls(st.total)}">${signed(st.total)}</td></tr></tfoot></table>` : `<p class="muted">${rec.froze ? 'The clock ran out before you had a valid quote.' : (rec.you && rec.you.ask - rec.you.bid > 8 ? 'Your spread was wide, so nobody found it worth trading.' : 'Nobody thought your price was worth hitting.')}</p>`}
+            ${arbLine}
+            <div class="xp-lines">${rec.xpParts.map(([l, v]) => `<span>${esc(l)} <b>+${v}</b></span>`).join('')}${D().xp !== 1 ? `<span>${D().label} ×${D().xp}</span>` : ''}<span class="xp-total">= <b>+${rec.xp} XP</b></span></div>
+            ${rec.badges.length ? `<div class="pnl-badges">${rec.badges.map((id) => { const b = BADGES.find((x) => x.id === id); return `<span class="badge-pill">${b.emoji} ${esc(b.name)}</span>`; }).join('')}</div>` : ''}
+            <button class="primary" id="pnlGo">🔎 Debrief <kbd>Enter</kbd></button>`;
+        openModal('pnlModal');
+        $('pnlGo').onclick = closePnl;
+        const big = $('pnlBig'), target = st.total;
+        const t0 = performance.now();
+        const step = (t) => { const k = Math.min(1, (t - t0) / (700 * speed())); big.textContent = signed(Math.round(target * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+        if (st.total !== 0) burst(st.total > 0);
+    }
+    function closePnl() {
+        closeModal('pnlModal');
+        S.phase = 'debrief';
+        $('debrief').hidden = false;
+        $('nextBtn').hidden = false;
+        $('nextBtn').innerHTML = S.round < ROUNDS ? `Next round ▶ <kbd>Enter</kbd>` : `🏁 Game summary <kbd>Enter</kbd>`;
+        banner(S.round < ROUNDS ? 'Read the debrief, then deal the next round.' : 'Last round done. See your summary.');
+        $('debrief').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function continueGame() {
+        if (S.phase !== 'debrief') return;
+        play('click');
+        if (S.round < ROUNDS) guard(nextRound()); else showSummary();
+    }
+
+    function buildDebrief(rec) {
+        const name = (i) => esc(S.seats[i].name);
+        const c = rec.card;
+        let you;
+        if (!rec.you) you = `You didn't quote. Your card ${cardTxt(c)} gave a fair value of ${num(rec.fair)}.`;
+        else {
+            const off = rec.you.mid - rec.fair, imp = impliedCard(rec.you.mid);
+            you = `Your card <b>${cardTxt(c)}</b> → fair <b>${num(rec.fair)}</b>. You quoted <b>${qTxt(rec.you)}</b> (mid ${num(rec.you.mid)}, ${signed(off, 1)} vs fair). `;
+            if (Math.abs(off) <= 1.5) you += `<span class="warn">Too honest:</span> a sharp trader flips your mid: (${num(rec.you.mid)} − 56.9) × 16 ÷ 9 ≈ <b>${num(imp)}</b>, close to your real ${cardTxt(c)}.`;
+            else if (rec.youBluffed) you += `That's a <b>bluff</b>: your quote told the table your card was about ${num(clampCard(imp))}. ${rec.pnl > 0 ? 'It paid off.' : 'It didn\'t pay this time.'}`;
+            else you += 'Shaded a little off fair: mild disguise.';
+            if (S.yourTrust < 0.9) you += ` <span class="muted">The table trusts your quotes ${Math.round(S.yourTrust * 100)}% now because you've bluffed before.</span>`;
+        }
+        const rows = S.order.map((i) => {
+            const q = S.quotes[i], card = S.deal.ai[i], imp = impliedCard(q.mid), called = S.calls.has(i);
+            const verdict = q.bluff ? `<span class="tagb">BLUFF ${signed(q.offset, 1)}</span>` : `<span class="tags">straight ${signed(q.offset, 1)}</span>`;
+            const call = called ? (q.bluff ? '✅ caught' : '❌ false call') : q.bluff ? '— missed' : '';
+            return `<tr><td>${S.seats[i].p.emoji} ${name(i)}</td><td><b>${cardTxt(card)}</b></td><td>${qTxt(q)}</td><td>${num(q.fair)}</td><td>${verdict}</td><td>${call}</td></tr>`;
+        }).join('');
+        const reads = S.order.map((i) => {
+            const s = S.seats[i], q = S.quotes[i], card = S.deal.ai[i], imp = impliedCard(q.mid);
+            const prior = s.hist.slice(0, -1), pb = prior.filter((h) => h.bluff).length;
+            let t = `<b>${name(i)}</b>: quote implied a card ≈ ${num(imp)}; held <b>${cardTxt(card)}</b>. `;
+            if (q.bluff) t += q.tellTrue ? `The tell (“${esc(q.tell.replace(/\{q\}/g, qTxt(q)))}”) gave it away. ` : 'The tell was a decoy: it sounded honest. ';
+            else t += q.tellTrue ? 'Tell matched: a straight quote. ' : 'The tell sounded shifty, but the quote was straight. ';
+            if (prior.length) t += `History: bluffed ${pb}/${prior.length} before. `;
+            if (q.decision) t += q.decision.side ? (q.decision.why === 'firm' ? 'Your quote crossed theirs, so you traded at their posted price.' : `They ${q.decision.side === 'buy' ? 'sold to' : 'bought from'} you because they guessed the total ≈ ${num(q.decision.est)}.`) : `Passed (guessed ≈ ${num(q.decision.est)}).`;
+            return `<li>${t}</li>`;
+        }).join('');
+        const b = rec.board;
+        const arbTxt = b ? `⚡ The board was crossed: buy ${name(b.seller)} @${b.buyAt}, sell to ${name(b.buyer)} @${b.sellAt} = <b>+${b.profit}</b> risk-free. ${rec.arb ? 'You caught it!' : `To catch it, quote a bid of <b>${b.buyAt}+</b> and an ask of <b>${b.sellAt} or less</b>, e.g. ${b.buyAt}–${b.sellAt}.`}` : 'No crossed quotes on the board this round, so no free arbitrage.';
+        const allKnown = fairGivenKnown([rec.card].concat(S.deal.ai));
+        const straight = S.order.filter((i) => !S.quotes[i].bluff);
+        const honestRead = softRead(rec.card, straight.map((i) => ({ v: clampCard(impliedCard(S.quotes[i].mid)), w: 1 })));
+        $('debrief').innerHTML = `
+            <h3>🔎 Debrief · Round ${rec.round}</h3>
+            <p>${you}</p>
+            <div class="tablewrap"><table class="db-table"><thead><tr><th>Trader</th><th>Card</th><th>Quote</th><th>Fair</th><th>Verdict</th><th>Your call</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <h4>How you could have read them</h4>
+            <ul class="db-reads">${reads}</ul>
+            <h4>Hindsight</h4>
+            <ul class="db-reads">
+              <li>${arbTxt}</li>
+              <li>Reading only the <b>straight</b> quotes (${straight.length}) gave a total ≈ <b>${num(honestRead)}</b>, vs your card alone ${num(rec.fair)}. True total: <b>${rec.T}</b>.</li>
+              <li>If you had seen all 5 player cards, the best guess was ${num(allKnown)}; the 3 centre cards (${S.deal.centre.map(cardTxt).join(', ')}) did the rest.</li>
+            </ul>`;
+    }
+
+    /* ---------- summary ---------- */
+    function showSummary() {
+        S.phase = 'summary';
+        const pnl = S.gamePnl, d = D();
+        if (pnl > 0) addXp(Math.round(20 * d.xp));
+        store.games++;
+        if (pnl > 0) store.wins++;
+        store.totalPnl += pnl;
+        if (store.bestGame == null || pnl > store.bestGame) store.bestGame = pnl;
+        if (store.worstGame == null || pnl < store.worstGame) store.worstGame = pnl;
+        store.history.push({ t: Date.now(), pnl, diff: S.diff, xp: S.gameXp });
+        if (store.history.length > 40) store.history = store.history.slice(-40);
+        if (S.rounds.every((r) => r.pnl > 0)) award('sweep');
+        if (pnl >= 60) award('big');
+        if (S.diff === 'hard' && pnl > 0) award('hard');
+        if (S.minPnl <= -15 && pnl > 0) award('comeback');
+        if (store.games >= 10) award('vet');
+        save();
+        const r = RANKS[rankIndex(store.xp)];
+        const grade = pnl >= 60 ? ['S', 'Legendary desk'] : pnl >= 30 ? ['A', 'Strong trading'] : pnl > 0 ? ['B', 'In the green'] : pnl === 0 ? ['C', 'Flat'] : pnl > -20 ? ['D', 'Small loss'] : ['F', 'Blown up'];
+        const rows = S.rounds.map((x) => `<tr><td>${x.round}</td><td>${cardTxt(x.card)}</td><td>${x.you ? qTxt(x.you) : '—'}</td><td>${x.T}</td><td>${x.st.rows.length}</td><td class="${pnlCls(x.pnl)}">${signed(x.pnl)}</td><td>+${x.xp}</td></tr>`).join('');
+        const dossier = S.seats.map((s) => { const bl = s.hist.filter((h) => h.bluff).length; return `<div class="dos"><span class="avatar sm">${s.p.emoji}</span><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.p.label)}</span><div class="small">bluffed ${bl}/${s.hist.length} · avg miss vs fair ${num(s.hist.reduce((a, h) => a + Math.abs(h.offset), 0) / s.hist.length)}</div></div></div>`; }).join('');
+        const badges = S.newBadges.map((id) => { const b = BADGES.find((x) => x.id === id); return `<span class="badge-pill">${b.emoji} ${esc(b.name)}</span>`; }).join('') || '<span class="muted">No new badges this game.</span>';
+        $('summaryScreen').innerHTML = `
+          <div class="panel summary">
+            <div class="sum-head">
+              <div class="grade g${grade[0]}">${grade[0]}</div>
+              <div><div class="muted">Game over · ${d.emoji} ${d.label}</div><div class="sum-pnl ${pnlCls(pnl)}">${signed(pnl)}</div><div>${grade[1]}${S.bestStreakGame >= 2 ? ` · best streak 🔥${S.bestStreakGame}` : ''}</div></div>
+              <div class="sum-rank"><div class="rank-emoji">${r.emoji}</div><div><div class="rank-name">${esc(r.name)}</div><div class="muted small">+${S.gameXp} XP this game</div>${xpBar()}</div></div>
+            </div>
+            <div class="sum-grid">
+              <div><h4>P&amp;L by round</h4><svg id="sumChart" class="chart big" viewBox="0 0 360 150"></svg></div>
+              <div><h4>New badges</h4><div class="pnl-badges">${badges}</div><h4>Read the traders</h4>${dossier}</div>
+            </div>
+            <div class="tablewrap"><table class="db-table"><thead><tr><th>Rd</th><th>Card</th><th>Your quote</th><th>Total</th><th>Fills</th><th>P&amp;L</th><th>XP</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div class="sum-actions">
+              <button class="primary" id="againBtn">🔁 Play again <kbd>Enter</kbd></button>
+              <button id="setupBtn">⚙️ Change settings</button>
+              <button id="sumStatsBtn">🏆 Career stats</button>
+            </div>
+          </div>`;
+        renderChart($('sumChart'), S.cum, { w: 360, h: 150 });
+        $('againBtn').onclick = startGame;
+        $('setupBtn').onclick = renderStart;
+        $('sumStatsBtn').onclick = openStats;
+        show('summaryScreen');
+        setTicker([`<span class="tk">GAME OVER</span>`, `<span class="tk"><b>${esc(S.name.toUpperCase())}</b> ${signed(pnl)}</span>`, `<span class="tk">RANK ${esc(r.name.toUpperCase())}</span>`]);
+        if (pnl > 0) { play('success'); burst(true); }
+    }
+
+    /* ---------- maths desk ---------- */
+    function mathSteps() {
+        const c = S.deal.you, U = DECK_SUM - c, mu = U / 16, H = 7 * mu, ev = c + H, cc = cardTxt(c);
+        const steps = [
+            { h: 'Your fair value' },
+            '«deck» −10 + (1 + … + 15) + 20 = −10 + 120 + 20 = [[130]]',
+            `«unseen» 130 − ⦅${cc}⦆ = [[${U}]] over 16 cards`,
+            `«avg unseen» ${U} ÷ 16 = [[${num(mu, 3)}]]`,
+            `«7 hidden» 4 traders + 3 centre → 7 × ${num(mu, 3)} = [[${num(H, 2)}]]`,
+            `«fair total» ⦅${cc}⦆ + ${num(H, 2)} = {{${num(ev, 2)}}}`,
+            { opt: `«neutral» ${num(ev)} − 1 | ${num(ev)} + 1 → ${Math.round(ev) - 1}–${Math.round(ev) + 1}` },
+        ];
+        const qs = S.quotes.filter(Boolean);
+        if (qs.length === N_AI) {
+            steps.push({ h: 'Read the table' });
+            steps.push('«any fair» 56.875 + 0.5625 × card → card = (mid − 56.875) ÷ 0.5625');
+            const reads = [];
+            S.seats.forEach((s, i) => {
+                const q = S.quotes[i], v = impliedCard(q.mid), cv = clampCard(v);
+                reads.push(cv);
+                steps.push(`«${s.name}» mid ${num(q.mid)} → (${num(q.mid)} − 56.875) ÷ 0.5625 = ⦃${num(v)}⦄${cv !== v ? ` → clamp ⦃${num(cv)}⦄` : ''}`);
+            });
+            const Ssum = c + reads.reduce((a, b) => a + b, 0), all = Ssum + 3 * (DECK_SUM - Ssum) / 12;
+            steps.push(`«if all straight» ⦅${cc}⦆ + reads = [[${num(Ssum)}]] → ${num(Ssum)} + 3 × (130 − ${num(Ssum)}) ÷ 12 = {{${num(all)}}}`);
+        }
+        return steps;
+    }
+    function renderMath(prev) {
+        const panel = $('mathBody');
+        if (!S.deal) { panel.innerHTML = ''; return; }
+        const steps = mathSteps();
+        const shown = Math.min(S.hintShown, steps.length);
+        let html = '';
+        if (!shown) html = '<div class="hint-hidden">Press <kbd>H</kbd> (or the button) to reveal the maths one step at a time.</div>';
+        else {
+            html = '<ol class="steps">';
+            for (let k = 0; k < shown; k++) {
+                const s = steps[k], fresh = prev !== undefined && k >= prev ? ' new' : '';
+                if (s.h) html += `<li class="stage${fresh}">${esc(s.h)}</li>`;
+                else if (s.opt) html += `<li class="opt${fresh}">${md(s.opt)}</li>`;
+                else html += `<li class="${fresh}">${md(s)}</li>`;
+            }
+            html += '</ol>';
+            if (shown >= steps.length && S.quotes.filter(Boolean).length === N_AI) html += '<div class="tip">💡 Leave out anyone you think is bluffing: their quote lies about their card.</div>';
+        }
+        panel.innerHTML = html;
+        const more = shown < steps.length;
+        $('stepBtn').disabled = !more;
+        $('stepBtn').innerHTML = more ? `💡 Next step <kbd>H</kbd>` : '✔ All steps shown';
+        $('allBtn').disabled = !more;
+        updateSpread();
+    }
+    function revealStep(all) {
+        if (!S.deal || S.phase === 'start' || S.phase === 'summary') return;
+        const steps = mathSteps(), prev = Math.min(S.hintShown, steps.length);
+        if (prev >= steps.length) return;
+        S.hintShown = all ? steps.length : prev + 1;
+        while (S.hintShown < steps.length && steps[S.hintShown - 1].h) S.hintShown++; // headers come with their first step
+        $('mathPanel').open = true;
+        beep(760, 0.04, 'sine', 0.03);
+        renderMath(prev);
+    }
+
+    /* ---------- charts ---------- */
+    function renderChart(svg, values, o = {}) {
+        const w = o.w || 320, h = o.h || 130, pad = 18;
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        const n = Math.max(values.length, 2);
+        const min = Math.min(0, ...values), max = Math.max(0, ...values), range = (max - min) || 10;
+        const x = (i) => pad + i * (w - 2 * pad) / (Math.max(ROUNDS, n - 1));
+        const y = (v) => pad + (max - v) * (h - 2 * pad) / range;
+        const pts = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+        const last = values[values.length - 1];
+        const col = last > 0 ? 'var(--green)' : last < 0 ? 'var(--red)' : 'var(--muted)';
+        let g = `<line x1="${pad}" x2="${w - pad}" y1="${y(0)}" y2="${y(0)}" class="zero"/>`;
+        for (let i = 1; i <= ROUNDS; i++) g += `<text x="${x(i)}" y="${h - 3}" class="ax">R${i}</text>`;
+        if (values.length > 1) {
+            g += `<polygon points="${x(0)},${y(0)} ${pts} ${x(values.length - 1)},${y(0)}" fill="${col}" opacity=".13"/>`;
+            g += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>`;
+        }
+        values.forEach((v, i) => { if (i) g += `<circle cx="${x(i)}" cy="${y(v)}" r="4" class="${v - values[i - 1] > 0 ? 'cpos' : v - values[i - 1] < 0 ? 'cneg' : 'cflat'}"><title>After R${i}: ${signed(v)}</title></circle>`; });
+        g += `<text x="${w - pad}" y="${Math.max(12, y(last) - 8)}" class="lastv" text-anchor="end" fill="${col}">${signed(last)}</text>`;
+        svg.innerHTML = g;
+    }
+    function historyChart(svg) {
+        const hs = store.history.slice(-20), w = 360, h = 140, pad = 18;
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        if (!hs.length) { svg.innerHTML = `<text x="${w / 2}" y="${h / 2}" class="ax" text-anchor="middle">Finish a game to see your history</text>`; return; }
+        const m = Math.max(10, ...hs.map((x) => Math.abs(x.pnl)));
+        const bw = (w - 2 * pad) / hs.length, mid = h / 2;
+        let g = `<line x1="${pad}" x2="${w - pad}" y1="${mid}" y2="${mid}" class="zero"/>`;
+        hs.forEach((x, i) => {
+            const bh = Math.abs(x.pnl) / m * (h / 2 - pad);
+            g += `<rect x="${pad + i * bw + 2}" y="${x.pnl >= 0 ? mid - bh : mid}" width="${Math.max(2, bw - 4)}" height="${Math.max(1, bh)}" rx="2" class="${x.pnl >= 0 ? 'cpos' : 'cneg'}"><title>${new Date(x.t).toLocaleDateString()} · ${DIFFS[x.diff] ? DIFFS[x.diff].label : ''} · ${signed(x.pnl)}</title></rect>`;
+        });
+        svg.innerHTML = g;
+    }
+
+    /* ---------- stats & reset ---------- */
+    function openStats() {
+        const ri = rankIndex(store.xp), r = RANKS[ri];
+        const avg = store.games ? store.totalPnl / store.games : 0;
+        const tiles = [
+            ['Games', store.games], ['Win rate', store.games ? Math.round(store.wins / store.games * 100) + '%' : '—'],
+            ['Lifetime P&L', `<span class="${pnlCls(store.totalPnl)}">${signed(store.totalPnl)}</span>`], ['Avg / game', store.games ? signed(avg, 1) : '—'],
+            ['Best game', store.bestGame == null ? '—' : signed(store.bestGame)], ['Worst game', store.worstGame == null ? '—' : signed(store.worstGame)],
+            ['Rounds', store.rounds], ['Best streak', '🔥 ' + store.bestStreak], ['Arbitrages', store.arbs], ['Bluffs caught', store.bluffsCaught],
+        ].map(([l, v]) => `<div class="tile"><div class="tv">${v}</div><div class="tl">${l}</div></div>`).join('');
+        const ladder = RANKS.map((x, i) => `<span class="rung ${i <= ri ? 'got' : ''} ${i === ri ? 'cur' : ''}" title="${x.xp} XP">${x.emoji} ${esc(x.name)}</span>`).join('<span class="rarr">›</span>');
+        const badges = BADGES.map((b) => `<div class="bd ${store.badges[b.id] ? 'got' : ''}" title="${esc(b.desc)}"><span class="be">${b.emoji}</span><b>${esc(b.name)}</b><span class="small muted">${esc(b.desc)}</span></div>`).join('');
+        $('statsBody').innerHTML = `
+            <div class="stats-rank"><div class="rank-emoji">${r.emoji}</div><div style="flex:1"><div class="rank-name">${esc(r.name)}</div>${xpBar()}</div></div>
+            <div class="ladder">${ladder}</div>
+            <div class="tiles">${tiles}</div>
+            <h4>Last games</h4><svg id="histChart" class="chart big"></svg>
+            <h4>Badges <span class="muted">${Object.keys(store.badges).length}/${BADGES.length}</span></h4>
+            <div class="badges">${badges}</div>
+            <div class="danger"><button id="resetBtn" class="ghost-danger">🗑 Reset all stats…</button></div>`;
+        historyChart($('histChart'));
+        $('resetBtn').onclick = async () => {
+            const ok = await confirmBox('Reset all stats?', 'This wipes your games, P&amp;L history, XP, rank and badges on this browser. It can\'t be undone.', 'Yes, reset everything');
+            if (!ok) return;
+            const settings = store.settings;
+            store = DEFAULT(); store.settings = settings; save();
+            renderRankChip(); openStats();
+            toast('<span class="te">🧹</span><div><b>Stats reset.</b><div class="small">Fresh desk, Intern again.</div></div>');
+            if (S.phase === 'start') renderStart();
+        };
+        openModal('statsModal');
+    }
+
+    /* ---------- modals, toasts, confetti ---------- */
+    function openModal(id) { $(id).hidden = false; requestAnimationFrame(() => $(id).classList.add('open')); }
+    function closeModal(id) { $(id).classList.remove('open'); $(id).hidden = true; }
+    const openModalId = () => ['confirmModal', 'pnlModal', 'statsModal', 'helpModal'].find((id) => !$(id).hidden);
+    let confirmResolve = null;
+    function confirmBox(title, text, okLabel) {
+        $('confirmTitle').innerHTML = title; $('confirmText').innerHTML = text; $('confirmOk').textContent = okLabel || 'OK';
+        openModal('confirmModal');
+        $('confirmOk').focus();
+        return new Promise((res) => { confirmResolve = res; });
+    }
+    function answerConfirm(v) { closeModal('confirmModal'); if (confirmResolve) { const r = confirmResolve; confirmResolve = null; r(v); } }
+    function toast(html, cls = '') {
+        const t = document.createElement('div');
+        t.className = 'toast ' + cls; t.innerHTML = html;
+        $('toasts').appendChild(t);
+        setTimeout(() => t.classList.add('out'), 3600);
+        setTimeout(() => t.remove(), 4200);
+    }
+    function burst(good) {
+        if (reduced) return;
+        const box = $('burst'); box.innerHTML = '';
+        const glyphs = good ? ['💵', '💰', '📈', '✨', '🟢'] : ['📉', '💸', '🔻'];
+        for (let k = 0; k < (good ? 26 : 12); k++) {
+            const s = document.createElement('span');
+            s.textContent = glyphs[k % glyphs.length];
+            s.style.left = (Math.random() * 100) + '%';
+            s.style.animationDelay = (Math.random() * 0.4) + 's';
+            s.style.fontSize = (16 + Math.random() * 18) + 'px';
+            s.className = good ? 'up' : 'down';
+            box.appendChild(s);
+        }
+        setTimeout(() => { box.innerHTML = ''; }, 2600);
+    }
+
+    async function quitGame() {
+        const ok = await confirmBox('Leave this game?', 'Rounds you finished keep their XP, but the game won\'t count in your stats.', 'Leave game');
+        if (!ok) return;
+        RUN++; stopTimer();
+        renderStart();
+    }
+
+    /* ---------- wiring ---------- */
+    function init() {
+        document.querySelectorAll('#diffPick button').forEach((b) => { b.onclick = () => { store.settings.diff = b.dataset.diff; save(); play('click', 0.2); renderStart(); }; });
+        document.querySelectorAll('#timerPick button').forEach((b) => { b.onclick = () => { store.settings.timer = +b.dataset.t; save(); play('click', 0.2); renderStart(); }; });
+        $('fastChk').onchange = () => { store.settings.fast = $('fastChk').checked; save(); };
+        $('startBtn').onclick = startGame;
+        $('soundBtn').onclick = () => { store.settings.sound = !store.settings.sound; save(); renderRankChip(); play('click'); };
+        $('statsBtn').onclick = openStats;
+        $('helpBtn').onclick = () => openModal('helpModal');
+        $('quitBtn').onclick = quitGame;
+        $('quoteBtn').onclick = () => guard(submitQuote(false));
+        $('nextBtn').onclick = continueGame;
+        $('stepBtn').onclick = () => revealStep(false);
+        $('allBtn').onclick = () => revealStep(true);
+        ['bidIn', 'askIn'].forEach((id) => { $(id).addEventListener('input', updateSpread); });
+        document.querySelectorAll('.stepbtn').forEach((b) => { b.onclick = () => nudge(b.dataset.w, +b.dataset.d); });
+        document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => closeModal(b.dataset.close); });
+        $('confirmOk').onclick = () => answerConfirm(true);
+        $('confirmCancel').onclick = () => answerConfirm(false);
+        document.querySelectorAll('.modal').forEach((m) => m.addEventListener('click', (e) => {
+            if (e.target !== m) return;
+            if (m.id === 'confirmModal') answerConfirm(false); else if (m.id === 'pnlModal') closePnl(); else closeModal(m.id);
+        }));
+
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            const k = e.key, tag = e.target.tagName, inNum = tag === 'INPUT' && e.target.type === 'number', inText = tag === 'INPUT' && !inNum;
+            const open = openModalId();
+            if (open) {
+                if (k === 'Escape') { e.preventDefault(); if (open === 'confirmModal') answerConfirm(false); else if (open === 'pnlModal') closePnl(); else closeModal(open); }
+                else if (k === 'Enter' && open === 'pnlModal') { e.preventDefault(); closePnl(); }
+                return;
+            }
+            if (tag === 'BUTTON' && (k === 'Enter' || k === ' ')) return; // let the focused button click itself
+            if (k === 'Enter') {
+                e.preventDefault();
+                if (S.phase === 'start') startGame();
+                else if (S.phase === 'quote') guard(submitQuote(false));
+                else if (S.phase === 'debrief') continueGame();
+                else if (S.phase === 'summary') startGame();
+                return;
+            }
+            if (inText) return;
+            if (!inNum && S.phase === 'quote') {
+                if (k === 'ArrowUp') { e.preventDefault(); return nudge('both', 1); }
+                if (k === 'ArrowDown') { e.preventDefault(); return nudge('both', -1); }
+                if (k === 'ArrowRight') { e.preventDefault(); return nudge('wide', 1); }
+                if (k === 'ArrowLeft') { e.preventDefault(); if ((Number($('askIn').value) - Number($('bidIn').value)) > 2) nudge('wide', -1); return; }
+            }
+            if (inNum) return;
+            const lk = k.toLowerCase();
+            if (lk === 'h') revealStep(false);
+            else if (lk === 'm') $('soundBtn').click();
+            else if (k === '?') openModal('helpModal');
+            else if (lk === 's' && S.phase !== 'quote') openStats();
+            else if (/^[1-4]$/.test(k)) toggleCall(+k - 1);
+        });
+        renderStart();
+    }
+    init();
+})();
