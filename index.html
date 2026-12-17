@@ -85,19 +85,25 @@
                     <div class="tw-title">Two ways to play. Both work.</div>
                     <div class="tw-grid">
                         <div><b>🐢 Slow &amp; smart</b><span>Open the 🧮 Math desk, work out the fair total from your card, then read every trader's quote to sharpen it. Quote around your best guess.</span></div>
-                        <div><b>⚡ Arbitrage hunter</b><span>Skip the maths. Look at the other traders' <em>asks</em> to set your <b>bid</b> (bid at the cheapest ask and you buy from them) and their <em>bids</em> to set your <b>ask</b> (ask at the richest bid and you sell to them). When the cheapest ask is below the richest bid, that's free money.</span></div>
+                        <div><b>⚡ Arbitrage hunter</b><span>Skip the math. Look at the other traders' <em>asks</em> to set your <b>bid</b> (bid at the cheapest ask and you buy from them) and their <em>bids</em> to set your <b>ask</b> (ask at the richest bid and you sell to them). When the cheapest ask is below the richest bid, that's free money.</span></div>
                     </div>
                 </div>
 
                 <button class="primary big" id="startBtn">🔔 Ring the bell <kbd>Enter</kbd></button>
             </div>
 
+            <div class="panel types">
+                <div class="tw-title">🪑 Who's at the table</div>
+                <div class="muted small">Seats are random each game, with at most two of the same type. Hover an avatar in-game to see their type.</div>
+                <div class="types-grid" id="typesList"></div>
+            </div>
+
             <details class="panel story">
                 <summary>📘 The story behind the game</summary>
                 <p>This game recreates the <strong>Citibank Trading Game</strong>, a test used on would-be traders. In the story (from a
-                    financial autobiography), a young man with no finance background beat elite maths students. He didn't out-calculate
+                    financial autobiography), a young man with no finance background beat elite math students. He didn't out-calculate
                     them; he read people, bluffed, and spotted when their prices didn't line up.</p>
-                <p>Everyone at the table can do the maths. Winning comes from knowing how the <em>others</em> use it.</p>
+                <p>Everyone at the table can do the math. Winning comes from knowing how the <em>others</em> use it.</p>
             </details>
         </section>
 
@@ -223,7 +229,7 @@
                     <li>The traders quote a <b>bid–ask</b> one by one. 58–61 means "I buy at 58, I sell at 61". Quotes are firm.</li>
                     <li>The traders also <b>trade with each other</b> (🔁 in the blotter). It doesn't use up their quotes for you, but it's a clue: a buyer thinks the total is above that price.</li>
                     <li>With the <b>quote clock</b> on, a crossed board doesn't wait forever: at half-time a third trader grabs it and those two quotes are pulled. With the clock off, time never matters.</li>
-                    <li>Sometimes a trader <b>waits</b> (⏳) and quotes after you, so they can read your quote first. It's random each round and depends on personality: the Quant does it most, the Rookie least. They only ever trade at your price.</li>
+                    <li>Sometimes a trader <b>waits</b> (⏳) and quotes after you, so they can read your quote first. It's random each round and depends on personality: the Herder and Quant do it most, a tilted Tilter almost never. Never the whole table at once. They only ever trade at your price.</li>
                     <li>You quote yours. Your bid is where you buy, your ask is where you sell.</li>
                     <li>If your bid is at or above a trader's ask, you <b>buy from them at their ask</b>. If your ask is at or below their bid, you <b>sell to them at their bid</b>.</li>
                     <li>Otherwise each trader decides from their own card and what they read from everyone's quotes (yours too): they sell to you if they think the total is below your bid, buy from you if above your ask.</li>
@@ -241,13 +247,13 @@
                 <p>One game a day with the same seats, deals, quotes and tells for everyone (Medium). Your first run each day is scored and builds your streak; replays are practice. Copy your result to compare with friends.</p>
                 <h4>Endless mode</h4>
                 <p>Start with a 100 bankroll and play until you bust or cash out. Every 5 rounds the floor gets sharper. The traders remember each showdown: how far your quotes sit from your real fair value (and correct for it), how often you pick off crossed quotes, and which of <em>them</em> bluffs. Bluffers whose bluffs get punished bluff less. Watch the 🧬 panel.</p>
-                <h4>The maths</h4>
+                <h4>The math</h4>
                 <p class="mono">fair total = your card + hidden × (130 − your card) ÷ 16</p>
                 <p>hidden = traders + 3 centre cards: 7 at the classic table, 5 with 2 traders, 8 with 5.</p>
                 <p>Every quote leaks information. Flip it to read a trader's card (classic table): <span class="mono">card ≈ (mid − 56.875) ÷ 0.5625</span>. The 🧮 Math desk walks through it with your numbers.</p>
                 <h4>Bluffing &amp; reading</h4>
                 <ul>
-                    <li>Bluffers quote away from their fair value to hide their card. Each trader has a personality: 🎩 Market Maker, 🦈 Bluffer, 🐣 Rookie, 🤖 Quant.</li>
+                    <li>Bluffers quote away from their fair value to hide their card. Each trader has a personality: 🎩 Market Maker, 🦈 Bluffer, 🐣 Rookie, 🤖 Quant, 🐑 Herder (copies the board, so their quote tells you little) and 😤 Tilter (steady until they lose 6+ to you, then reckless). Seats are random, with at most two of a type.</li>
                     <li>Their <b>tell</b> line hints at a bluff, but on harder levels tells lie more often. The dots under each seat are their history this game.</li>
                     <li>Press 🕵️ (or keys 1–5) to call a bluff before you quote. Right calls earn XP.</li>
                     <li>Bluff your own quote and sharp traders misread your card. Bluff too often and they stop believing you.</li>

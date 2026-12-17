@@ -199,6 +199,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
 .seat.waiting { border-style: dashed; opacity: .82; }
 .seat.waiting .bubble { font-style: italic; }
 .seat.reacted { box-shadow: 0 0 0 2px rgba(167, 139, 250, .5); }
+.seat.tilted { box-shadow: 0 0 0 2px rgba(251, 146, 60, .6), 0 0 18px rgba(251, 146, 60, .35); }
+.seat.tilted .stag { color: #fb923c; font-weight: 800; }
 .seat.is-late { background: rgba(30, 20, 60, .85); }
 .callbtn:disabled { opacity: .35; cursor: not-allowed; }
 
@@ -617,3 +619,10 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
     .table .seat.me { width: auto; }
     .table .centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34%; }
 }
+
+/* ===== Main menu: trader types ===== */
+.types { display: grid; gap: 8px; }
+.types-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.type { display: flex; gap: 10px; align-items: flex-start; background: #0e1520; border: 1px solid #1f2a3a; border-left: 3px solid var(--pc); border-radius: 10px; padding: 8px 10px; }
+.type > div { display: grid; gap: 2px; }
+.type b { color: var(--pc); }

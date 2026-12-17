@@ -57,7 +57,7 @@ The 🧮 Math desk shows these steps with your numbers.
 ────────────────────────────────
 • The AI traders quote bid–ask first. Quotes are firm.
 • Sometimes a trader waits and quotes after you, reading your quote first (random each round,
-  by personality: Quant most, Rookie least, never more than half the table). They trade at your price.
+  by personality: Herder and Quant most, a tilted Tilter almost never; never more than half the table). They trade at your price.
 • Traders also trade with each other before your turn (shown with 🔁). Their quotes stay
   up for you, so it costs you nothing, but it tells you what they think.
 • Quote clock on: if the board is crossed and you haven't quoted by half-time, a third
@@ -96,6 +96,9 @@ The 🧮 Math desk shows these steps with your numbers.
 • 🦈 Bluffer – loud, bluffs often and big
 • 🐣 Rookie – wide, noisy, believes others
 • 🤖 Quant – reads the table, bluffs small
+• 🐑 Herder – copies the board average, so their quote says little about their card
+• 😤 Tilter – steady until they lose 6+ to you, then bigger bluffs and reckless trades
+• Seats are drawn at random, at most two of the same type.
 • Each shows an action on their avatar (*glances at laptop*) and
   says their quote in a speech bubble. Those tells hint at bluffs;
   on harder levels they lie more often.

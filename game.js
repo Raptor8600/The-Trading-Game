@@ -1,12 +1,12 @@
 /* =====================================================================
    THE TRADING GAME — quote a two-way market on the sum of 8 cards.
-   Vanilla JS, no build step. Part 1 (maths + AI) is pure and runs in
+   Vanilla JS, no build step. Part 1 (math + AI) is pure and runs in
    Node for testing; part 2 is the browser UI.
    ===================================================================== */
 (function () {
     'use strict';
 
-    /* ================= 1. DECK & MATHS ================= */
+    /* ================= 1. DECK & MATH ================= */
     const DECK = [-10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20];
     const sum = (a) => a.reduce((x, y) => x + y, 0);
     const DECK_SUM = sum(DECK);          // 130
@@ -94,13 +94,46 @@
         },
         quant: {
             label: 'Quant', emoji: '🤖', color: '#86efac',
-            blurb: 'Does the maths, reads the table, bluffs small and subtle.',
+            blurb: 'Does the math, reads the table, bluffs small and subtle.',
             spread: [3, 3], bluff: 0.25, bluffMag: [2, 4], qNoise: 0.4, edge: 1, tNoise: 0.6, trust: 0.7, readsTable: true, wait: 0.35,
             reactLines: [['feeds your quote to the model', '"Updated: {q}."'], ['recalculates', '"With your quote in: {q}."']],
             honestLines: [['glances at laptop', '"Model says {q}."'], ['types for a second', '"{q}."'], ['adjusts glasses', '"{q}. Probability-weighted."'], ['checks a spreadsheet', '"{q}."']],
             bluffLines: [['closes laptop first', '"{q}."'], ['answers instantly', '"{q}."'], ['smiles slightly', '"{q}. Trust the model."'], ['doesn\'t check the model', '"{q}."']],
         },
+        herder: {
+            label: 'Herder', emoji: '🐑', color: '#cbd5e1',
+            blurb: 'Follows the crowd: quotes near the board average, so their quote says little about their card. Likes to wait and copy.',
+            spread: [3, 4], bluff: 0.08, bluffMag: [2, 3], qNoise: 0.8, edge: 2, tNoise: 1.5, trust: 0.95, herds: true, wait: 0.4,
+            reactLines: [['copies the room', '"Everyone\'s about there. {q}."'], ['checks your price', '"Following you: {q}."']],
+            honestLines: [['looks at the board', '"Same as everyone. {q}."'], ['shrugs', '"{q}, about where the market is."'], ['glances around', '"{q}."'], ['nods along', '"{q}, I guess."']],
+            bluffLines: [['doesn\'t look at the board', '"{q}."'], ['hesitates', '"…{q}."'], ['quotes without checking anyone', '"{q}!"'], ['fidgets', '"{q}. Yeah."']],
+        },
+        tilter: {
+            label: 'Tilter', emoji: '😤', color: '#fb923c',
+            blurb: 'Steady until they lose money to you. Then they tilt: bigger bluffs, trading on thin edges, no patience.',
+            spread: [3, 3], bluff: 0.15, bluffMag: [3, 5], qNoise: 1, edge: 1.5, tNoise: 1.2, trust: 0.6, wait: 0.15,
+            reactLines: [['eyes your quote', '"Hm. {q}."'], ['nods slowly', '"{q}."']],
+            honestLines: [['cracks neck', '"{q}."'], ['calm for now', '"{q}. Easy."'], ['stretches', '"{q}."'], ['smiles politely', '"{q}."']],
+            bluffLines: [['jaw tightens', '"{q}."'], ['taps foot', '"{q}."'], ['stares you down', '"{q}."'], ['forces a laugh', '"{q}, ha."']],
+            // after losing TILT_AT or more to you this game:
+            tilted: {
+                label: 'Tilter · TILTED', bluff: 0.55, bluffMag: [5, 9], edge: 0.4, qNoise: 1.8, tNoise: 2.2, wait: 0.03, spread: [2, 3],
+                reactLines: [['snaps at your quote', '"Not again. {q}."'], ['scoffs', '"{q}. Whatever."']],
+                honestLines: [['red in the face', '"{q}! Come on!"'], ['shoves chair back', '"{q}. Try me."'], ['mutters', '"{q}…"'], ['glares at you', '"{q}."']],
+                bluffLines: [['red in the face', '"{q}! Come ON!"'], ['grits teeth', '"{q}. Take it."'], ['pounds the table', '"{q}!"'], ['won\'t look at you', '"{q}."']],
+            },
+        },
     };
+    const TILT_AT = 6; // the Tilter tilts once they're down this much to you
+    // Seats are drawn at random, at most two of the same personality, so you can't assume one of each.
+    function drawKinds(n, rng = Math.random) {
+        const kinds = Object.keys(PERSONAS), out = [];
+        while (out.length < n) {
+            const k = kinds[Math.floor(rng() * kinds.length)];
+            if (out.filter((x) => x === k).length < 2) out.push(k);
+        }
+        return out;
+    }
     // maxSpread: desk rule. You must make a real two-way market, so you can't hide behind a huge spread.
     const DIFFS = {
         easy: { label: 'Easy', emoji: '🟢', desc: 'Mostly honest players, loud tells, sloppy trading. Max spread 8.', maxSpread: 8, qNoise: 1, spreadAdd: 0, guard: 0, bluff: 0.5, mag: 0.8, noise: 1.4, edge: 0.8, tell: 0.85, sharp: 0.6, learn: 0.2, wait: 0.5, xp: 1 },
@@ -120,7 +153,11 @@
     function makeQuote(p, d, card, prevQuotes, rng = Math.random, o = {}) {
         const fair = fairValue(card);
         let est = fair;
-        if (o.react) est = softRead(card, o.react);   // quoted after you: reads your quote and everyone else's
+        let crowd = null;
+        if (p.herds) { // copies the board: 80% crowd average, 20% own card
+            crowd = prevQuotes.length ? prevQuotes.reduce((a, q) => a + q.mid, 0) / prevQuotes.length : NO_INFO;
+            est = 0.8 * crowd + 0.2 * fair;
+        } else if (o.react) est = softRead(card, o.react);   // quoted after you: reads your quote and everyone else's
         else if (p.readsTable && prevQuotes.length) {
             const w = Math.min(0.95, p.trust * d.sharp) * 0.6;
             est = softRead(card, prevQuotes.map((q) => ({ v: clampCard(impliedCard(q.mid)), w: w * (o.trustOf ? o.trustOf(q.seat) : 1) })));
@@ -136,7 +173,7 @@
         const spread = p.spread[0] + Math.floor(rng() * (p.spread[1] - p.spread[0] + 1)) + Math.round(d.spreadAdd) + (bluff ? Math.round(d.guard || 0) : 0);
         const bid = Math.round(est + offset - spread / 2);
         const ask = bid + spread;
-        return { bid, ask, mid: (bid + ask) / 2, spread, bluff, fair, offset: (bid + ask) / 2 - fair };
+        return { bid, ask, mid: (bid + ask) / 2, spread, bluff, fair, offset: (bid + ask) / 2 - fair, crowd };
     }
 
     // Does this AI trade against your quote? side is from YOUR point of view.
@@ -202,6 +239,7 @@
         ['fullhouse', '🎰', 'Full House', 'Every trader at a table of 4 or more trades with you in one round.'],
         ['arb3', '⚡', 'Arb Machine', 'Lock in 3 arbitrages in one game.'],
         ['tamer', '🦈', 'Shark Tamer', 'Profit off the Bluffer on a round they bluffed.'],
+        ['tilt', '😤', 'Tilt Master', 'Profit off a Tilter while they\'re on tilt.'],
         ['mental', '🧠', 'Mental Math', 'Finish a game in profit without opening the Math desk.'],
         ['ice', '🧊', 'Ice Cold', 'Finish a game in profit with the 20s clock.'],
         ['flawless', '💯', 'Flawless', 'No losing rounds and +30 or more in one game.'],
@@ -216,7 +254,7 @@
         ['adapt', '🧬', 'Outsmarted the Machine', 'Profit on an Endless round at level 3 or higher, after the AIs have studied you.'],
     ].map(([id, emoji, name, desc]) => ({ id, emoji, name, desc }));
 
-    const TG = { DECK, DECK_SUM, DECK_N, N_CENTRE, TABLE_SIZES, setTraders, get N_AI() { return N_AI; }, get IN_PLAY() { return IN_PLAY; }, get HIDDEN() { return HIDDEN; }, get FV_BASE() { return FV_BASE; }, get FV_SLOPE() { return FV_SLOPE; }, get NO_INFO() { return NO_INFO; }, fairValue, impliedCard, clampCard, fairGivenKnown, softRead, shuffle, sample, gauss, deal, makeQuote, decideTrade, settle, bestArb, NAMES, PERSONAS, DIFFS, endlessDiff, seeded, dayKey, dailyNumber, RANKS, rankIndex, BADGES };
+    const TG = { TILT_AT, drawKinds, DECK, DECK_SUM, DECK_N, N_CENTRE, TABLE_SIZES, setTraders, get N_AI() { return N_AI; }, get IN_PLAY() { return IN_PLAY; }, get HIDDEN() { return HIDDEN; }, get FV_BASE() { return FV_BASE; }, get FV_SLOPE() { return FV_SLOPE; }, get NO_INFO() { return NO_INFO; }, fairValue, impliedCard, clampCard, fairGivenKnown, softRead, shuffle, sample, gauss, deal, makeQuote, decideTrade, settle, bestArb, NAMES, PERSONAS, DIFFS, endlessDiff, seeded, dayKey, dailyNumber, RANKS, rankIndex, BADGES };
     if (typeof module !== 'undefined' && module.exports) module.exports = TG;
     if (typeof document === 'undefined') return;
 
@@ -330,6 +368,7 @@
             ? `Start with a <b>${BANKROLL}</b> bankroll and play until you bust or cash out. The traders get sharper every 5 rounds and <b>study how you play</b>: your bluffs, your shading, your arbitrage hunting. They watch each other too.${store.endlessBest ? ` <span class="muted">Best run: ${store.endlessBest.rounds} rounds, ${signed(store.endlessBest.pnl)}.</span>` : ''}`
             : `5 rounds. Score as much P&amp;L as you can.`;
         $('diffDesc').textContent = DIFFS[st.diff].desc;
+        renderTypes();
         document.querySelectorAll('#timerPick button').forEach((b) => b.classList.toggle('selected', +b.dataset.t === st.timer));
         $('fastChk').checked = !!st.fast;
         const ri = rankIndex(store.xp), r = RANKS[ri];
@@ -340,6 +379,19 @@
         renderRankChip();
     }
     const tableSize = () => (store.settings.mode === 'daily' ? 4 : TABLE_SIZES.includes(store.settings.traders) ? store.settings.traders : 4);
+    // Main-menu guide to the trader types: what they do, how to read them, how often they wait for you.
+    const TYPE_TIPS = {
+        maker: 'Their quote is usually close to their real card. Your most honest read.',
+        shark: 'Big bluffs. Watch the tells and their bluff history before trusting the quote.',
+        rookie: 'Messy and wide, but they leak their card. Easy to read, easy to pick off.',
+        quant: 'Reads everyone\'s quotes, yours included. Small, subtle bluffs.',
+        herder: 'Copies the board average, so their quote tells you little about their card. Give it less weight.',
+        tilter: 'Normal until they lose 6+ to you. Then the seat glows orange: bigger bluffs, reckless trades.',
+    };
+    const waitWord = (w) => (w >= 0.3 ? 'Often waits for your quote' : w >= 0.15 ? 'Sometimes waits for your quote' : 'Rarely waits for your quote');
+    function renderTypes() {
+        $('typesList').innerHTML = Object.entries(PERSONAS).map(([k, p]) => `<div class="type" style="--pc:${p.color}"><span class="avatar sm">${p.emoji}</span><div><b>${esc(p.label)}</b><span class="small">${esc(TYPE_TIPS[k] || p.blurb)}</span><span class="small muted">⏳ ${waitWord(p.wait)}${p.tilted ? ' (almost never once tilted)' : ''}</span></div></div>`).join('');
+    }
     function xpBar() {
         const ri = rankIndex(store.xp), cur = RANKS[ri], next = RANKS[ri + 1];
         if (!next) return `<div class="xpbar"><i style="width:100%"></i></div><div class="muted small">${store.xp} XP · max rank</div>`;
@@ -365,8 +417,7 @@
         RNG.seats = st.mode === 'daily' ? seeded('daily', key, 'seats') : Math.random;
         setTraders(tableSize());
         const names = sample(NAMES, N_AI, RNG.seats);              // no duplicate names
-        const kinds = shuffle(Object.keys(PERSONAS), RNG.seats).slice(0, N_AI); // one of each personality…
-        while (kinds.length < N_AI) kinds.push(Object.keys(PERSONAS)[Math.floor(RNG.seats() * 4)]); // …plus a repeat at a 5-seat table
+        const kinds = drawKinds(N_AI, RNG.seats);                   // random mix, at most two of a type
         S = {
             phase: 'deal', mode: st.mode, diff: st.mode === 'daily' ? 'medium' : st.diff, dayKey: key, dailyScored: st.mode === 'daily' && !dailyState().results[key] && dailyState().attempted !== key, timer: st.timer, name: st.name || 'You', round: 0,
             seats: names.map((n, i) => ({ name: n, kind: kinds[i], p: PERSONAS[kinds[i]], hist: [], pnl: 0, bluffMult: 1 })),
@@ -393,7 +444,7 @@
             <div class="seat" id="seat${i}" style="grid-area:s${i};--pc:${s.p.color}">
               <div class="seat-head">
                 <div class="avatar-wrap"><div class="avatar" title="${esc(s.p.blurb)}">${s.p.emoji}</div><div class="act" id="act${i}"></div></div>
-                <div class="who"><div class="sname">${esc(s.name)}</div><div class="stag">${esc(s.p.label)}</div></div>
+                <div class="who"><div class="sname">${esc(s.name)}</div><div class="stag" id="stag${i}">${esc(s.p.label)}</div></div>
                 <button class="callbtn" id="call${i}" data-i="${i}" title="Call ${esc(s.name)} a bluffer (key ${i + 1})" aria-pressed="false">🕵️<kbd>${i + 1}</kbd></button>
               </div>
               <div class="seat-body">
@@ -447,6 +498,10 @@
             $('seat' + i).classList.remove('active', 'filled-buy', 'filled-sell', 'is-bluff', 'is-straight');
             $('call' + i).classList.remove('on', 'right', 'wrong'); $('call' + i).setAttribute('aria-pressed', 'false'); $('call' + i).disabled = false; $('call' + i).title = `Call ${s.name} a bluffer (key ${i + 1})`;
             $('seat' + i).classList.remove('waiting', 'reacted');
+            $('seat' + i).classList.toggle('tilted', tilted(i));
+            $('stag' + i).textContent = seatP(i).label;
+            if (tilted(i) && !s.tiltShown) { s.tiltShown = true; toast(`<span class="te">😤</span><div><b>${esc(s.name)} is on tilt</b><div class="small">Down ${-s.pnl} to you. Expect bigger bluffs and reckless trades.</div></div>`); }
+            if (!tilted(i)) s.tiltShown = false;
             renderHist(i);
         });
         $('centreCards').innerHTML = dl.centre.map((v, k) => cardHTML(v, false, 'deal').replace('class="pcard', `style="animation-delay:${(450 + k * 110) * speed()}ms" class="pcard`)).join('');
@@ -468,7 +523,7 @@
         // Some traders sometimes hold their quote until they've seen yours (never more than half the table).
         // Random each round and personality-based: nobody always waits.
         for (const i of S.order) {
-            const pw = Math.min(0.8, (S.seats[i].p.wait || 0) * (D().wait == null ? 1 : D().wait));
+            const pw = Math.min(0.8, (seatP(i).wait || 0) * (D().wait == null ? 1 : D().wait));
             if (S.late.size < Math.floor(N_AI / 2) && RNG.quote() < pw) S.late.add(i);
         }
         for (const i of S.order) {
@@ -485,10 +540,11 @@
             $('seat' + i).classList.add('active');
             $('bubble' + i).innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
             await wait(550 + Math.random() * 350, id);
-            const q = makeQuote(seat.p, D(), dl.ai[i], S.quotes.filter(Boolean), RNG.quote, quoteOpts(i));
+            const sp = seatP(i);
+            const q = makeQuote(sp, D(), dl.ai[i], S.quotes.filter(Boolean), RNG.quote, quoteOpts(i));
             q.seat = i;
             const tellTrue = RNG.quote() < D().tell;
-            const lines = (q.bluff === tellTrue) ? seat.p.bluffLines : seat.p.honestLines;
+            const lines = (q.bluff === tellTrue) ? sp.bluffLines : sp.honestLines;
             [q.act, q.say] = lines[Math.floor(RNG.quote() * lines.length)];
             q.tellTrue = tellTrue;
             S.quotes[i] = q;
@@ -515,7 +571,7 @@
             let best = null;
             for (const j of S.order) {
                 if (j === i || S.late.has(j) || !S.quotes[j]) continue;
-                const dec = decideTrade(S.seats[i].p, D(), S.deal.ai[i], S.quotes[i], S.quotes[j], readsFor(i, m), RNG.floor, false, false);
+                const dec = decideTrade(seatP(i), D(), S.deal.ai[i], S.quotes[i], S.quotes[j], readsFor(i, m), RNG.floor, false, false);
                 if (!dec.side) continue;
                 const gap = Math.abs(dec.est - dec.price);
                 if (!best || gap > best.gap) best = { j, dec, gap };
@@ -680,6 +736,9 @@
             ` <span class="muted">↑/↓ move it · ←/→ spread · 1–${N_AI} call bluffs · H math desk</span>`;
         startTimer();
     }
+    // The persona a seat plays with right now (a Tilter who's down TILT_AT+ to you plays tilted).
+    const tilted = (i) => S.seats[i].kind === 'tilter' && S.seats[i].pnl <= -TILT_AT;
+    const seatP = (i) => (tilted(i) ? Object.assign({}, S.seats[i].p, S.seats[i].p.tilted) : S.seats[i].p);
     const earlyQuotes = () => S.quotes.map((q, i) => ((S.late && S.late.has(i)) || (S.pulled && S.pulled.has(i)) ? null : q)); // what you could see before quoting
     // What seat i believes about everyone else's card: other posted quotes, plus yours (corrected for your usual shading).
     function readsFor(i, m) {
@@ -696,10 +755,13 @@
             $('seat' + i).classList.add('active');
             $('bubble' + i).innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
             await wait(600, id);
-            const q = makeQuote(seat.p, D(), S.deal.ai[i], [], RNG.quote, { react: readsFor(i, m), noBluff: true });
+            const sp = seatP(i);
+            // a late Herder copies everything on the board, your quote included
+            const crowdQs = S.quotes.filter(Boolean).concat(S.you ? [{ mid: S.you.mid }] : []);
+            const q = makeQuote(sp, D(), S.deal.ai[i], crowdQs, RNG.quote, { react: readsFor(i, m), noBluff: true });
             q.seat = i; q.late = true; q.tellTrue = true;
             if (S.you) q.youCard = clampCard(impliedCard(S.you.mid - m.bias));
-            const lines = S.you ? seat.p.reactLines : seat.p.honestLines;
+            const lines = S.you ? sp.reactLines : sp.honestLines;
             [q.act, q.say] = lines[Math.floor(RNG.quote() * lines.length)];
             S.quotes[i] = q;
             $('seat' + i).classList.remove('active', 'waiting'); $('seat' + i).classList.add('reacted');
@@ -778,7 +840,7 @@
         if (!a) return;
         const others = S.order.filter((i) => i !== a.seller && i !== a.buyer && !S.late.has(i));
         if (!others.length) return;
-        const pref = ['quant', 'maker', 'shark', 'rookie'];
+        const pref = ['quant', 'maker', 'tilter', 'shark', 'herder', 'rookie'];
         const dealt = (x) => S.floor.some((t) => (t.buyer === x || t.seller === x) && [a.seller, a.buyer].some((y) => t.buyer === y || t.seller === y));
         others.sort((x, y) => dealt(x) - dealt(y) || pref.indexOf(S.seats[x].kind) - pref.indexOf(S.seats[y].kind)); // fresh counterparty first, then the fastest type
         const k = others[0];
@@ -829,7 +891,7 @@
                 $('seat' + i).classList.add('active');
                 $('bubble' + i).innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
                 await wait(420 + Math.random() * 250, id);
-                const dec = decideTrade(seat.p, D(), S.deal.ai[i], q, S.you, reads, RNG.trade, S.late.has(i), !S.late.has(i) && !S.pulled.has(i));
+                const dec = decideTrade(seatP(i), D(), S.deal.ai[i], q, S.you, reads, RNG.trade, S.late.has(i), !S.late.has(i) && !S.pulled.has(i));
                 dec.seat = i; S.quotes[i].decision = dec;
                 $('seat' + i).classList.remove('active');
                 showTell(i);
@@ -977,7 +1039,7 @@
         rec.snatch = S.snatch;
         rec.floor.forEach((t) => { S.seats[t.buyer].tablePnl = (S.seats[t.buyer].tablePnl || 0) + t.pnl; S.seats[t.seller].tablePnl = (S.seats[t.seller].tablePnl || 0) - t.pnl; });
         S.rounds.push(rec);
-        S.seats.forEach((s, i) => { const q = S.quotes[i]; s.hist.push({ round: S.round, card: S.deal.ai[i], q: qTxt(q), fair: q.fair, bluff: q.bluff, offset: q.offset, late: !!q.late }); renderHist(i); });
+        S.seats.forEach((s, i) => { const q = S.quotes[i]; s.hist.push({ round: S.round, card: S.deal.ai[i], q: qTxt(q), fair: q.fair, bluff: q.bluff, offset: q.offset, late: !!q.late, tilt: tilted(i) }); renderHist(i); });
 
         store.rounds++;
         if (arb) store.arbs++;
@@ -998,6 +1060,7 @@
         if (N_AI >= 4 && S.fills.length === N_AI) award('fullhouse');
         const sharkSeat = S.seats.findIndex((x) => x.kind === 'shark');
         if (sharkSeat >= 0 && S.quotes[sharkSeat].bluff && st.rows.filter((r) => r.seat === sharkSeat).reduce((a, r) => a + r.pnl, 0) > 0) award('tamer');
+        if (S.seats.some((x, i) => x.kind === 'tilter' && tilted(i) && st.rows.filter((r) => r.seat === i).reduce((a, r) => a + r.pnl, 0) > 0)) award('tilt');
         if (store.bluffsCaught >= 25) award('sherlock');
         if (store.totalPnl + S.gamePnl >= 500) award('whale');
         if (endless()) {
@@ -1085,6 +1148,8 @@
             if (q.late) t = `<b>${name(i)}</b> waited for you. ` + (rec.you ? `They read your mid ${num(rec.you.mid)} as a card ≈ <b>${num(q.youCard)}</b> (you held ${cardTxt(c)}), mixed that with the board and their own <b>${cardTxt(card)}</b>, then quoted ${qTxt(q)}. ` : `You froze, so they quoted off the board and their own <b>${cardTxt(card)}</b>. `);
             else if (q.bluff) t += q.tellTrue ? `The tell (${esc(tellText(q))}) gave it away. ` : 'The tell was a decoy: it sounded honest. ';
             else t += q.tellTrue ? 'Tell matched: a straight quote. ' : 'The tell sounded shifty, but the quote was straight. ';
+            if (s.kind === 'herder' && q.crowd != null) t += `🐑 Herder: they copied the board (average ${num(q.crowd)}), so their quote said little about their card. `;
+            if (s.hist.length && s.hist[s.hist.length - 1].tilt) t += '😤 They were on tilt this round. ';
             if (prior.length) t += `History: bluffed ${pb}/${prior.length} before. `;
             if (q.decision) t += q.decision.side ? (q.decision.why === 'firm' ? 'Your quote crossed theirs, so you traded at their posted price.' : `They ${q.decision.side === 'buy' ? 'sold to' : 'bought from'} you because they guessed the total ≈ ${num(q.decision.est)}.`) : `Passed (guessed ≈ ${num(q.decision.est)}).`;
             return `<li>${t}</li>`;
@@ -1196,7 +1261,7 @@
         if (pnl > 0) { play('success'); burst(true); }
     }
 
-    /* ---------- maths desk ---------- */
+    /* ---------- math desk ---------- */
     function mathSteps() {
         const c = S.deal.you, U = DECK_SUM - c, mu = U / 16, H = HIDDEN * mu, ev = c + H, cc = cardTxt(c);
         const steps = [
@@ -1231,7 +1296,7 @@
         const steps = mathSteps();
         const shown = Math.min(S.hintShown, steps.length);
         let html = '';
-        if (!shown) html = '<div class="hint-hidden">Press <kbd>H</kbd> (or the button) to reveal the maths one step at a time.</div>';
+        if (!shown) html = '<div class="hint-hidden">Press <kbd>H</kbd> (or the button) to reveal the math one step at a time.</div>';
         else {
             html = '<ol class="steps">';
             for (let k = 0; k < shown; k++) {
@@ -1241,7 +1306,7 @@
                 else html += `<li class="${fresh}">${md(s)}</li>`;
             }
             html += '</ol>';
-            if (shown >= steps.length && S.quotesIn) html += '<div class="tip">💡 Leave out anyone you think is bluffing: their quote lies about their card.</div>';
+            if (shown >= steps.length && S.quotesIn) html += `<div class="tip">💡 Leave out anyone you think is bluffing: their quote lies about their card.${S.seats.some((x) => x.kind === 'herder') ? ' Trust a 🐑 Herder\'s quote less too: they copy the board.' : ''}</div>`;
         }
         panel.innerHTML = html;
         const more = shown < steps.length;
