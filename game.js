@@ -124,6 +124,21 @@
             },
         },
     };
+    // Your starting reputation: how much the table believes your quotes before it has seen you play.
+    // prior = starting trust, w = how many rounds of evidence that reputation is worth (a bluffer's name sticks).
+    const REPS = {
+        honest: { label: 'Straight shooter', emoji: '😇', prior: 1, w: 1, desc: 'The table believes your quotes. Your first bluff lands hard, but each bluff burns trust fast.' },
+        unknown: { label: 'Unknown', emoji: '🤷', prior: 0.6, w: 2, desc: 'Nobody knows you yet. Honest rounds build trust; bluffs cost it.' },
+        bluffer: { label: 'Known bluffer', emoji: '🃏', prior: 0.25, w: 3, desc: 'They mostly ignore your quotes. Bluffs barely move them, but honest quotes don\'t give your card away either. Rebuilding trust takes a while.' },
+    };
+    // Trust in your quotes = (reputation × its weight + what they've seen) ÷ (weight + rounds seen).
+    const repTrust = (rep, seen, n) => { const r = REPS[rep] || REPS.unknown; return (r.prior * r.w + seen) / (r.w + n); };
+    // Seats whose type is hidden talk in neutral lines, so you read them from behaviour, not catchphrases.
+    const GENERIC_LINES = {
+        honestLines: [['shrugs', '"{q}."'], ['nods', '"{q}."'], ['looks at their card', '"I\'m {q}."'], ['leans back', '"{q}."']],
+        bluffLines: [['pauses', '"…{q}."'], ['looks away', '"{q}."'], ['taps the desk', '"{q}."'], ['half-smiles', '"{q}."']],
+        reactLines: [['watches your quote', '"{q}."'], ['thinks it over', '"After yours: {q}."']],
+    };
     const TILT_AT = 6; // the Tilter tilts once they're down this much to you
     // Seats are drawn at random, at most two of the same personality, so you can't assume one of each.
     function drawKinds(n, rng = Math.random) {
@@ -239,6 +254,7 @@
         ['fullhouse', '🎰', 'Full House', 'Every trader at a table of 4 or more trades with you in one round.'],
         ['arb3', '⚡', 'Arb Machine', 'Lock in 3 arbitrages in one game.'],
         ['tamer', '🦈', 'Shark Tamer', 'Profit off the Bluffer on a round they bluffed.'],
+        ['profiler', '🧐', 'Profiler', 'Guess 5 hidden trader types right.'],
         ['tilt', '😤', 'Tilt Master', 'Profit off a Tilter while they\'re on tilt.'],
         ['mental', '🧠', 'Mental Math', 'Finish a game in profit without opening the Math desk.'],
         ['ice', '🧊', 'Ice Cold', 'Finish a game in profit with the 20s clock.'],
@@ -254,7 +270,7 @@
         ['adapt', '🧬', 'Outsmarted the Machine', 'Profit on an Endless round at level 3 or higher, after the AIs have studied you.'],
     ].map(([id, emoji, name, desc]) => ({ id, emoji, name, desc }));
 
-    const TG = { TILT_AT, drawKinds, DECK, DECK_SUM, DECK_N, N_CENTRE, TABLE_SIZES, setTraders, get N_AI() { return N_AI; }, get IN_PLAY() { return IN_PLAY; }, get HIDDEN() { return HIDDEN; }, get FV_BASE() { return FV_BASE; }, get FV_SLOPE() { return FV_SLOPE; }, get NO_INFO() { return NO_INFO; }, fairValue, impliedCard, clampCard, fairGivenKnown, softRead, shuffle, sample, gauss, deal, makeQuote, decideTrade, settle, bestArb, NAMES, PERSONAS, DIFFS, endlessDiff, seeded, dayKey, dailyNumber, RANKS, rankIndex, BADGES };
+    const TG = { REPS, repTrust, GENERIC_LINES, TILT_AT, drawKinds, DECK, DECK_SUM, DECK_N, N_CENTRE, TABLE_SIZES, setTraders, get N_AI() { return N_AI; }, get IN_PLAY() { return IN_PLAY; }, get HIDDEN() { return HIDDEN; }, get FV_BASE() { return FV_BASE; }, get FV_SLOPE() { return FV_SLOPE; }, get NO_INFO() { return NO_INFO; }, fairValue, impliedCard, clampCard, fairGivenKnown, softRead, shuffle, sample, gauss, deal, makeQuote, decideTrade, settle, bestArb, NAMES, PERSONAS, DIFFS, endlessDiff, seeded, dayKey, dailyNumber, RANKS, rankIndex, BADGES };
     if (typeof module !== 'undefined' && module.exports) module.exports = TG;
     if (typeof document === 'undefined') return;
 
@@ -282,7 +298,7 @@
 
     /* ---------- storage ---------- */
     const KEY = 'tradingGame.v2';
-    const DEFAULT = () => ({ games: 0, wins: 0, rounds: 0, totalPnl: 0, bestGame: null, worstGame: null, xp: 0, bestStreak: 0, arbs: 0, bluffsCaught: 0, badges: {}, history: [], settings: { mode: 'classic', diff: 'medium', timer: 0, sound: true, fast: false, name: '', traders: 4, volume: 0.8 }, days: [], endlessBest: null });
+    const DEFAULT = () => ({ games: 0, wins: 0, rounds: 0, totalPnl: 0, bestGame: null, worstGame: null, xp: 0, bestStreak: 0, arbs: 0, bluffsCaught: 0, badges: {}, history: [], settings: { mode: 'classic', diff: 'medium', timer: 0, sound: true, fast: false, name: '', traders: 4, volume: 0.8, rep: 'unknown', ids: 'some', mates: 'same' }, days: [], endlessBest: null });
     function loadStore() {
         try {
             const s = JSON.parse(localStorage.getItem(KEY));
@@ -369,6 +385,14 @@
             : `5 rounds. Score as much P&amp;L as you can.`;
         $('diffDesc').textContent = DIFFS[st.diff].desc;
         renderTypes();
+        const rp = repSetting(), ids = idsSetting(), dl = st.mode === 'daily';
+        document.querySelectorAll('#repPick button').forEach((b) => { b.classList.toggle('selected', b.dataset.rep === rp); b.disabled = dl; });
+        document.querySelectorAll('#idsPick button').forEach((b) => { b.classList.toggle('selected', b.dataset.ids === ids); b.disabled = dl; });
+        $('repDesc').innerHTML = (dl ? '<span class="muted">The Daily always starts you as Unknown.</span> ' : '') + `${REPS[rp].emoji} ${esc(REPS[rp].desc)} <span class="muted">Starting trust ${Math.round(REPS[rp].prior * 100)}%.</span>`;
+        const mt = matesSetting();
+        document.querySelectorAll('#matesPick button').forEach((b) => { b.classList.toggle('selected', b.dataset.m === mt); b.disabled = dl; });
+        $('matesDesc').innerHTML = (dl ? '<span class="muted">The Daily keeps the same table all game.</span> ' : '') + esc(MATES[mt]);
+        $('idsDesc').innerHTML = (dl ? '<span class="muted">The Daily always hides some seats (the same ones for everyone).</span> ' : '') + esc(IDS[ids]);
         document.querySelectorAll('#timerPick button').forEach((b) => b.classList.toggle('selected', +b.dataset.t === st.timer));
         $('fastChk').checked = !!st.fast;
         const ri = rankIndex(store.xp), r = RANKS[ri];
@@ -378,6 +402,11 @@
         show('startScreen');
         renderRankChip();
     }
+    const repSetting = () => (store.settings.mode === 'daily' ? 'unknown' : REPS[store.settings.rep] ? store.settings.rep : 'unknown');
+    const IDS = { shown: 'All types shown from the start.', some: 'About half the seats hide their type until they\'ve had 2 showdowns. Guess early for XP.', hidden: 'Every seat hides its type until 2 showdowns. Read them from how they play.' };
+    const idsSetting = () => (store.settings.mode === 'daily' ? 'some' : IDS[store.settings.ids] ? store.settings.ids : 'some');
+    const MATES = { same: 'The same traders all game. Their history builds up, and they learn your habits too.', rotate: 'A brand-new table every round. No history on them, and they only know your reputation, not how you played last round.' };
+    const matesSetting = () => (store.settings.mode === 'daily' ? 'same' : MATES[store.settings.mates] ? store.settings.mates : 'same');
     const tableSize = () => (store.settings.mode === 'daily' ? 4 : TABLE_SIZES.includes(store.settings.traders) ? store.settings.traders : 4);
     // Main-menu guide to the trader types: what they do, how to read them, how often they wait for you.
     const TYPE_TIPS = {
@@ -416,14 +445,13 @@
         const key = dayKey();
         RNG.seats = st.mode === 'daily' ? seeded('daily', key, 'seats') : Math.random;
         setTraders(tableSize());
-        const names = sample(NAMES, N_AI, RNG.seats);              // no duplicate names
-        const kinds = drawKinds(N_AI, RNG.seats);                   // random mix, at most two of a type
         S = {
             phase: 'deal', mode: st.mode, diff: st.mode === 'daily' ? 'medium' : st.diff, dayKey: key, dailyScored: st.mode === 'daily' && !dailyState().results[key] && dailyState().attempted !== key, timer: st.timer, name: st.name || 'You', round: 0,
-            seats: names.map((n, i) => ({ name: n, kind: kinds[i], p: PERSONAS[kinds[i]], hist: [], pnl: 0, bluffMult: 1 })),
+            seats: [],
             rounds: [], cum: [0], gamePnl: 0, gameXp: 0, newBadges: [], streak: 0, bestStreakGame: 0, minPnl: 0, yourBluffs: 0,
-            hintUsed: false, arbCount: 0, brain: { offs: [], crossTakes: 0 },
+            hintUsed: false, arbCount: 0, brain: { offs: [], crossTakes: 0 }, rep: repSetting(), ids: idsSetting(), rotate: matesSetting() === 'rotate', tables: 1,
         };
+        S.seats = makeSeats(RNG.seats);
         if (S.dailyScored) { dailyState().attempted = key; save(); } // one scored try per day: quitting forfeits it
         const today = new Date().toDateString();
         store.days = Array.isArray(store.days) ? store.days : [];
@@ -435,6 +463,17 @@
         guard(nextRound());
     }
 
+    // A fresh set of traders: random names and types (max two of a type), some types hidden.
+    function makeSeats(rng, avoid = []) {
+        const pool = NAMES.filter((n) => !avoid.includes(n));
+        const names = sample(pool.length >= N_AI ? pool : NAMES, N_AI, rng);
+        const kinds = drawKinds(N_AI, rng);
+        const seats = names.map((n, i) => ({ name: n, kind: kinds[i], p: PERSONAS[kinds[i]], hist: [], pnl: 0, bluffMult: 1 }));
+        // hide some (or all) seat types; seeded in the Daily so everyone hides the same seats
+        const nHide = S.ids === 'hidden' ? N_AI : S.ids === 'some' ? Math.max(1, Math.floor(N_AI / 2)) : 0;
+        shuffle(seats.map((_, i) => i), rng).slice(0, nHide).forEach((i) => { seats[i].hidden = true; });
+        return seats;
+    }
     function buildTable() {
         $('table').className = `table t${N_AI}`;
         // Round table: you sit at the bottom (90°), the traders are spaced evenly around the rest of the ellipse.
@@ -443,7 +482,7 @@
         $('seats').innerHTML = S.seats.map((s, i) => `
             <div class="seat" id="seat${i}" style="grid-area:s${i};--pc:${s.p.color}">
               <div class="seat-head">
-                <div class="avatar-wrap"><div class="avatar" title="${esc(s.p.blurb)}">${s.p.emoji}</div><div class="act" id="act${i}"></div></div>
+                <div class="avatar-wrap"><div class="avatar" id="av${i}" data-i="${i}"></div><div class="act" id="act${i}"></div></div>
                 <div class="who"><div class="sname">${esc(s.name)}</div><div class="stag" id="stag${i}">${esc(s.p.label)}</div></div>
                 <button class="callbtn" id="call${i}" data-i="${i}" title="Call ${esc(s.name)} a bluffer (key ${i + 1})" aria-pressed="false">🕵️<kbd>${i + 1}</kbd></button>
               </div>
@@ -454,6 +493,7 @@
               <div class="seat-foot"><div class="hist" id="hist${i}"></div><div class="stamp" id="stamp${i}"></div></div>
             </div>`).join('');
         document.querySelectorAll('.callbtn').forEach((b) => { b.onclick = () => toggleCall(+b.dataset.i); });
+        S.seats.forEach((_, i) => { paintSeat(i); $('av' + i).onclick = () => openGuess(i); });
         S.seats.forEach((_, i) => seatAt($('seat' + i), 90 + step * (i + 1), 37, 35));
         seatAt($('meSeat'), 90, 0, 37);
         $('meName').textContent = S.name;
@@ -478,6 +518,12 @@
         const id = RUN;
         S.round++;
         S.phase = 'deal';
+        if (S.rotate && S.round > 1) { // new tablemates: they leave with their history, new faces sit down
+            S.seats = makeSeats(Math.random, S.seats.map((x) => x.name));
+            S.tables++;
+            buildTable();
+            toast('<span class="te">🚪</span><div><b>New table</b><div class="small">Fresh faces. They don\'t know how you played, only your reputation.</div></div>');
+        }
         S.d = endless() ? endlessDiff(level()) : DIFFS[S.diff];
         ['deal', 'quote', 'trade', 'floor'].forEach((k) => { RNG[k] = daily() ? seeded('daily', S.dayKey, S.round, k) : Math.random; });
         if (endless() && S.round > 1 && (S.round - 1) % 5 === 0) toast(`<span class="te">📈</span><div><b>Level ${level() + 1}: the floor gets sharper</b><div class="small">Bluffs bigger, tells less reliable, max spread ${D().maxSpread}.</div></div>`, 'rank');
@@ -498,9 +544,9 @@
             $('seat' + i).classList.remove('active', 'filled-buy', 'filled-sell', 'is-bluff', 'is-straight');
             $('call' + i).classList.remove('on', 'right', 'wrong'); $('call' + i).setAttribute('aria-pressed', 'false'); $('call' + i).disabled = false; $('call' + i).title = `Call ${s.name} a bluffer (key ${i + 1})`;
             $('seat' + i).classList.remove('waiting', 'reacted');
-            $('seat' + i).classList.toggle('tilted', tilted(i));
-            $('stag' + i).textContent = seatP(i).label;
-            if (tilted(i) && !s.tiltShown) { s.tiltShown = true; toast(`<span class="te">😤</span><div><b>${esc(s.name)} is on tilt</b><div class="small">Down ${-s.pnl} to you. Expect bigger bluffs and reckless trades.</div></div>`); }
+            if (s.hidden && s.hist.length >= 2) revealSeat(i, 'auto');
+            paintSeat(i);
+            if (tilted(i) && !s.tiltShown) { s.tiltShown = true; toast(s.hidden ? `<span class="te">😠</span><div><b>${esc(s.name)} looks rattled</b><div class="small">Down ${-s.pnl} to you. Something reckless might be coming.</div></div>` : `<span class="te">😤</span><div><b>${esc(s.name)} is on tilt</b><div class="small">Down ${-s.pnl} to you. Expect bigger bluffs and reckless trades.</div></div>`); }
             if (!tilted(i)) s.tiltShown = false;
             renderHist(i);
         });
@@ -544,7 +590,7 @@
             const q = makeQuote(sp, D(), dl.ai[i], S.quotes.filter(Boolean), RNG.quote, quoteOpts(i));
             q.seat = i;
             const tellTrue = RNG.quote() < D().tell;
-            const lines = (q.bluff === tellTrue) ? sp.bluffLines : sp.honestLines;
+            const lines = (q.bluff === tellTrue) ? linesFor(i, 'bluffLines') : linesFor(i, 'honestLines');
             [q.act, q.say] = lines[Math.floor(RNG.quote() * lines.length)];
             q.tellTrue = tellTrue;
             S.quotes[i] = q;
@@ -611,16 +657,18 @@
     // What they've learned about YOU: your average shading vs your fair value, and how unpredictable it is.
     function youModel() {
         const o = S.brain.offs, n = o.length;
-        if (!endless()) return { bias: 0, trust: Math.max(0.05, 1 - D().learn * (S.yourBluffs / Math.max(1, S.round - 1))), n };
-        if (n < 2) return { bias: 0, trust: 1, n };
+        if (S.rotate) return { bias: 0, trust: repTrust(S.rep, 0, 0), n: 0 }; // strangers only know your reputation
+        const seen = Math.max(0, S.round - 1);
+        if (!endless()) return { bias: 0, trust: Math.max(0.05, repTrust(S.rep, seen - D().learn * S.yourBluffs, seen)), n };
+        if (n < 2) return { bias: 0, trust: repTrust(S.rep, 0, 0), n };
         const mean = o.reduce((a, b) => a + b, 0) / n;
         const sd = Math.sqrt(o.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
-        return { bias: mean, sd, trust: Math.max(0.1, 1 / (1 + sd * sd / 9)), n };
+        return { bias: mean, sd, trust: Math.max(0.1, repTrust(S.rep, n / (1 + sd * sd / 9), n)), n };
     }
     const crossRate = () => S.brain.crossTakes / Math.max(1, S.round - 1);
     function quoteOpts(i) {
         if (!endless()) return {};
-        const damp = 1 - Math.min(0.5, crossRate() * 0.35); // you keep picking off crossed quotes → they bluff smaller
+        const damp = S.rotate ? 1 : 1 - Math.min(0.5, crossRate() * 0.35); // strangers haven't seen you hunt crosses // you keep picking off crossed quotes → they bluff smaller
         return { bluffMult: S.seats[i].bluffMult * damp, magMult: damp, trustOf };
     }
     function learnAfterRound(st) {
@@ -636,15 +684,17 @@
     function renderIntel() {
         const m = youModel();
         let html = '';
-        if (!endless()) {
-            html = `<div class="intel-row"><span>Trust in your quotes</span><b>${Math.round(m.trust * 100)}%</b></div><div class="muted small">Every bluff you make teaches the table to believe you less (faster on Hard). Endless mode has a full learning table.</div>`;
+        if (S.rotate) {
+            html = `<div class="intel-row"><span>Your reputation</span><b>${REPS[S.rep].emoji} ${esc(REPS[S.rep].label)}</b></div><div class="intel-row"><span>Trust in your quotes</span><b>${Math.round(m.trust * 100)}%</b></div><div class="muted small">New table every round: these strangers only know your reputation, so your bluffs never catch up with you, and your honesty never pays off either.</div>`;
+        } else if (!endless()) {
+            html = `<div class="intel-row"><span>Your reputation</span><b>${REPS[S.rep].emoji} ${esc(REPS[S.rep].label)}</b></div><div class="intel-row"><span>Trust in your quotes</span><b>${Math.round(m.trust * 100)}%</b></div><div class="muted small">Honest rounds build trust, bluffs burn it (faster on Hard). Endless mode has a full learning table.</div>`;
         } else {
             const cr = crossRate();
-            html += `<div class="intel-row"><span>Trust in your quotes</span><b>${Math.round(m.trust * 100)}%</b></div>`;
+            html += `<div class="intel-row"><span>Your reputation</span><b>${REPS[S.rep].emoji} ${esc(REPS[S.rep].label)}</b></div><div class="intel-row"><span>Trust in your quotes</span><b>${Math.round(m.trust * 100)}%</b></div>`;
             html += m.n >= 2 ? `<div class="intel-row"><span>Your shading they correct for</span><b>${signed(m.bias, 1)}</b></div><div class="intel-row"><span>Your unpredictability</span><b>±${num(m.sd, 1)}</b></div>` : '<div class="muted small">Still studying you: they need two showdowns.</div>';
             html += `<div class="intel-row"><span>Crossed quotes you picked off</span><b>${S.brain.crossTakes}</b></div>`;
             if (cr > 0.4) html += `<div class="muted small">⚠ They've noticed you hunting crosses, so their bluffs are ${Math.round(Math.min(0.5, cr * 0.35) * 100)}% smaller.</div>`;
-            html += '<div class="intel-seats">' + S.seats.map((s, i) => `<div><span>${s.p.emoji} ${esc(s.name)}</span><span class="small">table trust ${Math.round(trustOf(i) * 100)}% · bluff appetite ×${num(s.bluffMult, 2)}</span></div>`).join('') + '</div>';
+            html += '<div class="intel-seats">' + S.seats.map((s, i) => `<div><span>${emo(i)} ${esc(s.name)}</span><span class="small">table trust ${Math.round(trustOf(i) * 100)}% · bluff appetite ×${num(s.bluffMult, 2)}</span></div>`).join('') + '</div>';
             html += '<div class="muted small">Tip: if you always shade the same way, they just subtract it. Mix it up.</div>';
         }
         $('intelBody').innerHTML = html;
@@ -683,7 +733,7 @@
     function setBoard(flash) {
         const rows = S.seats.map((s, i) => {
             const q = S.quotes[i];
-            return `<tr class="${flash === i ? 'flash' : ''} ${S.pulled && S.pulled.has(i) ? 'pulled' : ''}" ${S.pulled && S.pulled.has(i) ? 'title="Taken by another trader"' : ''}><td>${s.p.emoji} ${esc(s.name.toUpperCase())}</td>` +
+            return `<tr class="${flash === i ? 'flash' : ''} ${S.pulled && S.pulled.has(i) ? 'pulled' : ''}" ${S.pulled && S.pulled.has(i) ? 'title="Taken by another trader"' : ''}><td>${emo(i)} ${esc(s.name.toUpperCase())}</td>` +
                 (q ? `<td class="bid">${q.bid}</td><td class="ask">${q.ask}</td><td class="sp">${q.spread}</td>` : '<td class="bid">--</td><td class="ask">--</td><td class="sp">-</td>') + '</tr>';
         });
         const y = S.you || liveQuote();
@@ -739,6 +789,59 @@
     // The persona a seat plays with right now (a Tilter who's down TILT_AT+ to you plays tilted).
     const tilted = (i) => S.seats[i].kind === 'tilter' && S.seats[i].pnl <= -TILT_AT;
     const seatP = (i) => (tilted(i) ? Object.assign({}, S.seats[i].p, S.seats[i].p.tilted) : S.seats[i].p);
+    const emo = (i) => (S.seats[i].hidden ? '❓' : S.seats[i].p.emoji);
+    const linesFor = (i, key) => (S.seats[i].hidden ? GENERIC_LINES[key] : seatP(i)[key]);
+    function paintSeat(i) {
+        const s = S.seats[i], hid = s.hidden, av = $('av' + i);
+        av.textContent = emo(i);
+        av.title = hid ? (s.guessed ? 'Type hidden. You already guessed: it\'s revealed after 2 showdowns.' : 'Type hidden: work it out from how they play. Click to guess.') : s.p.blurb;
+        av.classList.toggle('guessable', hid && !s.guessed);
+        $('seat' + i).style.setProperty('--pc', hid ? '#64748b' : s.p.color);
+        $('seat' + i).classList.toggle('tilted', tilted(i));
+        $('seat' + i).classList.toggle('hidden-type', hid);
+        $('stag' + i).textContent = hid ? (tilted(i) ? 'Unknown · fuming' : 'Unknown trader') : seatP(i).label;
+    }
+    function revealSeat(i, how) {
+        const s = S.seats[i];
+        if (!s.hidden) return;
+        s.hidden = false;
+        paintSeat(i);
+        $('seat' + i).classList.remove('revealed'); void $('seat' + i).offsetWidth; $('seat' + i).classList.add('revealed');
+        if (how === 'auto') toast(`<span class="te">${s.p.emoji}</span><div><b>${esc(s.name)} was a ${esc(s.p.label)}</b><div class="small">Revealed after 2 showdowns. ${esc(TYPE_TIPS[s.kind] || '')}</div></div>`);
+    }
+    // Guess a hidden seat's type: right = early reveal + XP, wrong = wait for the reveal.
+    let guessSeat = null;
+    function openGuess(i) {
+        const s = S.seats[i];
+        if (!s || !s.hidden || s.guessed || ['start', 'summary'].includes(S.phase)) return;
+        guessSeat = i;
+        $('guessTitle').textContent = `What type is ${s.name}?`;
+        $('guessText').innerHTML = `One guess per trader. Right: revealed now and <b>+${Math.round(10 * D().xp)} XP</b>. Wrong: you find out after their 2nd showdown.` +
+            (s.hist.length ? ` <span class="muted">So far: bluffed ${s.hist.filter((h) => h.bluff).length}/${s.hist.filter((h) => !h.late).length}, waited ${s.hist.filter((h) => h.late).length}.</span>` : '');
+        $('guessBtns').innerHTML = Object.entries(PERSONAS).map(([k, p]) => `<button data-k="${k}">${p.emoji} ${esc(p.label)}</button>`).join('');
+        $('guessBtns').querySelectorAll('button').forEach((b) => { b.onclick = () => answerGuess(b.dataset.k); });
+        openModal('guessModal');
+    }
+    function answerGuess(k) {
+        const i = guessSeat, s = S.seats[i];
+        closeModal('guessModal');
+        guessSeat = null;
+        if (!s || !s.hidden || s.guessed) return;
+        s.guessed = true;
+        if (k === s.kind) {
+            store.typeGuesses = (store.typeGuesses || 0) + 1;
+            revealSeat(i, 'guess');
+            toast(`<span class="te">🧐</span><div><b>Right: ${esc(s.name)} is a ${esc(s.p.label)}</b><div class="small">${esc(TYPE_TIPS[k] || '')}</div></div>`, 'badge');
+            addXp(Math.round(10 * D().xp));
+            if (store.typeGuesses >= 5) award('profiler');
+            $('hud').innerHTML = hudHTML();
+            save();
+        } else {
+            paintSeat(i);
+            toast(`<span class="te">❌</span><div><b>${esc(s.name)} isn't a ${esc(PERSONAS[k].label)}</b><div class="small">Keep watching. You'll see their type after 2 showdowns.</div></div>`);
+        }
+        beep(k === s.kind ? 880 : 220, 0.12, 'triangle', 0.05);
+    }
     const earlyQuotes = () => S.quotes.map((q, i) => ((S.late && S.late.has(i)) || (S.pulled && S.pulled.has(i)) ? null : q)); // what you could see before quoting
     // What seat i believes about everyone else's card: other posted quotes, plus yours (corrected for your usual shading).
     function readsFor(i, m) {
@@ -761,7 +864,7 @@
             const q = makeQuote(sp, D(), S.deal.ai[i], crowdQs, RNG.quote, { react: readsFor(i, m), noBluff: true });
             q.seat = i; q.late = true; q.tellTrue = true;
             if (S.you) q.youCard = clampCard(impliedCard(S.you.mid - m.bias));
-            const lines = S.you ? sp.reactLines : sp.honestLines;
+            const lines = S.you ? linesFor(i, 'reactLines') : linesFor(i, 'honestLines');
             [q.act, q.say] = lines[Math.floor(RNG.quote() * lines.length)];
             S.quotes[i] = q;
             $('seat' + i).classList.remove('active', 'waiting'); $('seat' + i).classList.add('reacted');
@@ -1077,6 +1180,7 @@
         $('hud').innerHTML = hudHTML();
         renderChart($('pnlChart'), S.cum);
         if (st.total > 0) play('success'); else if (st.total < 0) { beep(220, 0.25, 'sawtooth', 0.05); setTimeout(() => beep(160, 0.3, 'sawtooth', 0.05), 180); }
+        if (S.rotate) S.seats.forEach((x, i) => { if (x.hidden) revealSeat(i, 'leave'); }); // they're leaving: see who they were
         buildDebrief(rec);
         showPnl(rec);
         S.phase = 'pnl';
@@ -1139,7 +1243,7 @@
             const q = S.quotes[i], card = S.deal.ai[i], imp = impliedCard(q.mid), called = S.calls.has(i);
             const verdict = q.late ? `<span class="tagl">AFTER YOU ${signed(q.offset, 1)}</span>` : q.bluff ? `<span class="tagb">BLUFF ${signed(q.offset, 1)}</span>` : `<span class="tags">straight ${signed(q.offset, 1)}</span>`;
             const call = q.late ? '<span class="muted">quoted after you</span>' : called ? (q.bluff ? '✅ caught' : '❌ false call') : q.bluff ? '— missed' : '';
-            return `<tr><td>${S.seats[i].p.emoji} ${name(i)}</td><td><b>${cardTxt(card)}</b></td><td>${qTxt(q)}</td><td>${num(q.fair)}</td><td>${verdict}</td><td>${call}</td></tr>`;
+            return `<tr><td>${emo(i)} ${name(i)}</td><td><b>${cardTxt(card)}</b></td><td>${qTxt(q)}</td><td>${num(q.fair)}</td><td>${verdict}</td><td>${call}</td></tr>`;
         }).join('');
         const reads = S.order.map((i) => {
             const s = S.seats[i], q = S.quotes[i], card = S.deal.ai[i], imp = impliedCard(q.mid);
@@ -1148,7 +1252,7 @@
             if (q.late) t = `<b>${name(i)}</b> waited for you. ` + (rec.you ? `They read your mid ${num(rec.you.mid)} as a card ≈ <b>${num(q.youCard)}</b> (you held ${cardTxt(c)}), mixed that with the board and their own <b>${cardTxt(card)}</b>, then quoted ${qTxt(q)}. ` : `You froze, so they quoted off the board and their own <b>${cardTxt(card)}</b>. `);
             else if (q.bluff) t += q.tellTrue ? `The tell (${esc(tellText(q))}) gave it away. ` : 'The tell was a decoy: it sounded honest. ';
             else t += q.tellTrue ? 'Tell matched: a straight quote. ' : 'The tell sounded shifty, but the quote was straight. ';
-            if (s.kind === 'herder' && q.crowd != null) t += `🐑 Herder: they copied the board (average ${num(q.crowd)}), so their quote said little about their card. `;
+            if (s.kind === 'herder' && q.crowd != null) t += s.hidden ? `Their quote sat right on the board average (${num(q.crowd)}): a clue to their type. ` : `🐑 Herder: they copied the board (average ${num(q.crowd)}), so their quote said little about their card. `;
             if (s.hist.length && s.hist[s.hist.length - 1].tilt) t += '😤 They were on tilt this round. ';
             if (prior.length) t += `History: bluffed ${pb}/${prior.length} before. `;
             if (q.decision) t += q.decision.side ? (q.decision.why === 'firm' ? 'Your quote crossed theirs, so you traded at their posted price.' : `They ${q.decision.side === 'buy' ? 'sold to' : 'bought from'} you because they guessed the total ≈ ${num(q.decision.est)}.`) : `Passed (guessed ≈ ${num(q.decision.est)}).`;
@@ -1237,7 +1341,7 @@
             </div>
             <div class="sum-grid">
               <div><h4>P&amp;L by round</h4><svg id="sumChart" class="chart big" viewBox="0 0 360 150"></svg></div>
-              <div><h4>New badges</h4><div class="pnl-badges">${badges}</div><h4>Read the traders</h4>${dossier}</div>
+              <div><h4>New badges</h4><div class="pnl-badges">${badges}</div><h4>${S.rotate ? `Your last table <span class="muted small">(${S.tables} tables this game)</span>` : 'Read the traders'}</h4>${dossier}</div>
             </div>
             ${dailyBox}
             <div class="tablewrap"><table class="db-table"><thead><tr><th>Rd</th><th>Card</th><th>Your quote</th><th>Total</th><th>Fills</th><th>P&amp;L</th><th>XP</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -1306,7 +1410,7 @@
                 else html += `<li class="${fresh}">${md(s)}</li>`;
             }
             html += '</ol>';
-            if (shown >= steps.length && S.quotesIn) html += `<div class="tip">💡 Leave out anyone you think is bluffing: their quote lies about their card.${S.seats.some((x) => x.kind === 'herder') ? ' Trust a 🐑 Herder\'s quote less too: they copy the board.' : ''}</div>`;
+            if (shown >= steps.length && S.quotesIn) html += `<div class="tip">💡 Leave out anyone you think is bluffing: their quote lies about their card.${S.seats.some((x) => x.kind === 'herder' && !x.hidden) ? ' Trust a 🐑 Herder\'s quote less too: they copy the board.' : ''}</div>`;
         }
         panel.innerHTML = html;
         const more = shown < steps.length;
@@ -1401,7 +1505,7 @@
     /* ---------- modals, toasts, confetti ---------- */
     function openModal(id) { $(id).hidden = false; requestAnimationFrame(() => $(id).classList.add('open')); }
     function closeModal(id) { $(id).classList.remove('open'); $(id).hidden = true; }
-    const openModalId = () => ['confirmModal', 'pnlModal', 'statsModal', 'helpModal'].find((id) => !$(id).hidden);
+    const openModalId = () => ['guessModal', 'confirmModal', 'pnlModal', 'statsModal', 'helpModal'].find((id) => !$(id).hidden);
     let confirmResolve = null;
     function confirmBox(title, text, okLabel) {
         $('confirmTitle').innerHTML = title; $('confirmText').innerHTML = text; $('confirmOk').textContent = okLabel || 'OK';
@@ -1451,6 +1555,9 @@
     function init() {
         document.querySelectorAll('#diffPick button').forEach((b) => { b.onclick = () => { store.settings.diff = b.dataset.diff; save(); play('click', 0.2); renderStart(); }; });
         document.querySelectorAll('#modePick button').forEach((b) => { b.onclick = () => { store.settings.mode = b.dataset.mode; save(); play('click', 0.2); renderStart(); }; });
+        document.querySelectorAll('#matesPick button').forEach((b) => { b.onclick = () => { store.settings.mates = b.dataset.m; save(); play('click', 0.2); renderStart(); }; });
+        document.querySelectorAll('#repPick button').forEach((b) => { b.onclick = () => { store.settings.rep = b.dataset.rep; save(); play('click', 0.2); renderStart(); }; });
+        document.querySelectorAll('#idsPick button').forEach((b) => { b.onclick = () => { store.settings.ids = b.dataset.ids; save(); play('click', 0.2); renderStart(); }; });
         document.querySelectorAll('#tablePick button').forEach((b) => { b.onclick = () => { store.settings.traders = +b.dataset.n; save(); play('click', 0.2); renderStart(); }; });
         document.querySelectorAll('#timerPick button').forEach((b) => { b.onclick = () => { store.settings.timer = +b.dataset.t; save(); play('click', 0.2); renderStart(); }; });
         $('fastChk').onchange = () => { store.settings.fast = $('fastChk').checked; save(); };

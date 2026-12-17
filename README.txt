@@ -99,6 +99,17 @@ The 🧮 Math desk shows these steps with your numbers.
 • 🐑 Herder – copies the board average, so their quote says little about their card
 • 😤 Tilter – steady until they lose 6+ to you, then bigger bluffs and reckless trades
 • Seats are drawn at random, at most two of the same type.
+• Trader identities (menu): Shown / Some hidden / All hidden. A hidden seat shows ❓
+  and talks in neutral lines until its 2nd showdown. Click the ❓ to guess its type:
+  right = early reveal + XP (5 right = Profiler badge), wrong = wait for the reveal.
+• Your reputation (menu): 😇 Straight shooter (starting trust 100%), 🤷 Unknown (60%),
+  🃏 Known bluffer (25%). Trust = (start × weight + honest rounds seen) ÷ (weight + rounds),
+  so a clean name is fragile and a bluffer's name sticks. The Daily uses Unknown +
+  Some hidden for everyone.
+• Tablemates (menu): Same table all game, or New table every round. A new table is
+  all strangers: no history on them, and they only know your starting reputation
+  (your trust never changes). Hidden types are revealed in the debrief as they leave.
+  The Daily keeps the same table.
 • Each shows an action on their avatar (*glances at laptop*) and
   says their quote in a speech bubble. Those tells hint at bluffs;
   on harder levels they lie more often.

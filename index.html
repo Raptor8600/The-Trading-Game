@@ -70,6 +70,32 @@
                     <div class="muted small" id="tableDesc"></div>
                 </div>
 
+                <div class="field">Tablemates
+                    <div class="seg" id="matesPick">
+                        <button data-m="same">🪑 Same table all game</button>
+                        <button data-m="rotate">🚪 New table every round</button>
+                    </div>
+                    <div class="muted small" id="matesDesc"></div>
+                </div>
+
+                <div class="field">Your reputation
+                    <div class="seg" id="repPick">
+                        <button data-rep="honest">😇 Straight shooter</button>
+                        <button data-rep="unknown">🤷 Unknown</button>
+                        <button data-rep="bluffer">🃏 Known bluffer</button>
+                    </div>
+                    <div class="muted small" id="repDesc"></div>
+                </div>
+
+                <div class="field">Trader identities
+                    <div class="seg" id="idsPick">
+                        <button data-ids="shown">👀 Shown</button>
+                        <button data-ids="some">❓ Some hidden</button>
+                        <button data-ids="hidden">🎭 All hidden</button>
+                    </div>
+                    <div class="muted small" id="idsDesc"></div>
+                </div>
+
                 <div class="field">Quote clock
                     <div class="seg" id="timerPick">
                         <button data-t="0">Off</button>
@@ -94,7 +120,7 @@
 
             <div class="panel types">
                 <div class="tw-title">🪑 Who's at the table</div>
-                <div class="muted small">Seats are random each game, with at most two of the same type. Hover an avatar in-game to see their type.</div>
+                <div class="muted small">Seats are random each game, with at most two of the same type. Hidden seats show ❓ until their 2nd showdown: click the ❓ to guess their type for XP.</div>
                 <div class="types-grid" id="typesList"></div>
             </div>
 
@@ -254,6 +280,9 @@
                 <h4>Bluffing &amp; reading</h4>
                 <ul>
                     <li>Bluffers quote away from their fair value to hide their card. Each trader has a personality: 🎩 Market Maker, 🦈 Bluffer, 🐣 Rookie, 🤖 Quant, 🐑 Herder (copies the board, so their quote tells you little) and 😤 Tilter (steady until they lose 6+ to you, then reckless). Seats are random, with at most two of a type.</li>
+                    <li><b>Trader identities:</b> with Some hidden or All hidden, a seat shows ❓ instead of its type until its 2nd showdown, and talks in neutral lines. Work it out from how they play (spread, bluffs, waiting, copying the board), or click the ❓ to guess: right earns XP and reveals them early.</li>
+                    <li><b>Tablemates:</b> keep the same traders all game (their history builds up and they learn your habits), or get a brand-new table every round. New tables are strangers: no history to read, they only know your starting reputation, and hidden types are revealed in the debrief as they leave.</li>
+                    <li><b>Your reputation</b> sets how much the table trusts your quotes at the start: 😇 Straight shooter 100%, 🤷 Unknown 60%, 🃏 Known bluffer 25%. Honest rounds build trust and bluffs burn it. A clean reputation is fragile; a bluffer's name sticks.</li>
                     <li>Their <b>tell</b> line hints at a bluff, but on harder levels tells lie more often. The dots under each seat are their history this game.</li>
                     <li>Press 🕵️ (or keys 1–5) to call a bluff before you quote. Right calls earn XP.</li>
                     <li>Bluff your own quote and sharp traders misread your card. Bluff too often and they stop believing you.</li>
@@ -266,6 +295,15 @@
                     <span><kbd>H</kbd> next math step</span><span><kbd>M</kbd> sound</span><span><kbd>S</kbd> stats</span><span><kbd>?</kbd> help</span><span><kbd>Esc</kbd> close</span>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <div class="modal" id="guessModal" hidden role="dialog" aria-modal="true" aria-labelledby="guessTitle">
+        <div class="modal-card small-card">
+            <button class="xclose" data-close="guessModal" aria-label="Close">✖</button>
+            <h3 id="guessTitle"></h3>
+            <p id="guessText" class="small"></p>
+            <div class="guess-btns" id="guessBtns"></div>
         </div>
     </div>
 
