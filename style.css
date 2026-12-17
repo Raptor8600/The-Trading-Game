@@ -114,7 +114,7 @@ input[type=text], input[type=number] {
 .rankchip .re { font-size: 1.1rem; }
 .rankchip .rn { font-weight: 700; }
 .rankchip .rx { color: var(--amber); font-family: var(--mono); font-size: .8rem; }
-.top-actions { display: flex; gap: 6px; }
+.top-actions { display: flex; gap: 6px; align-items: center; }
 .top-actions button { padding: 6px 10px; }
 
 main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
@@ -196,6 +196,11 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
     font-weight: 900; letter-spacing: .4em; font-size: .7rem; color: rgba(255, 255, 255, .07); white-space: nowrap;
 }
 .seats-wrap { display: contents; }
+.seat.waiting { border-style: dashed; opacity: .82; }
+.seat.waiting .bubble { font-style: italic; }
+.seat.reacted { box-shadow: 0 0 0 2px rgba(167, 139, 250, .5); }
+.seat.is-late { background: rgba(30, 20, 60, .85); }
+.callbtn:disabled { opacity: .35; cursor: not-allowed; }
 
 .seat {
     position: relative; z-index: 1; align-self: center;
@@ -241,6 +246,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
 .hd { width: 9px; height: 9px; border-radius: 50%; display: inline-block; cursor: help; }
 .hd.b { background: var(--red); box-shadow: 0 0 5px rgba(244, 63, 94, .6); }
 .hd.s { background: var(--green); }
+.hd.l { background: #a78bfa; }
 .hist-txt { font-size: .7rem; color: var(--muted); margin-left: 3px; }
 .stamp { font-family: var(--mono); font-size: .68rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; opacity: 0; transform: scale(1.6) rotate(-6deg); white-space: nowrap; }
 .stamp.show { opacity: 1; transform: none; transition: all .25s cubic-bezier(.3, 1.6, .5, 1); }
@@ -398,6 +404,11 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
 .blotter li { padding: 4px 8px; border-radius: 6px; background: #0e131b; border-left: 3px solid #374151; animation: pop .3s ease-out; }
 .blotter li.buy { border-left-color: var(--cyan); }
 .blotter li.sell { border-left-color: #f472b6; }
+.blotter li.ai { border-left-color: #a78bfa; opacity: .9; }
+.board tr.pulled td, tr.pulled td { text-decoration: line-through; opacity: .45; }
+.vol { width: 84px; accent-color: var(--amber); vertical-align: middle; cursor: pointer; }
+.vol:disabled { opacity: .4; }
+@media (max-width: 480px) { .vol { width: 60px; } }
 
 /* flying trade chip */
 .chip-fly {
@@ -417,6 +428,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
 .db-table td { padding: 5px 6px; border-bottom: 1px solid #1c2330; white-space: nowrap; }
 .db-table td:nth-child(3) { font-family: var(--mono); }
 .tagb { background: rgba(244, 63, 94, .16); color: #fb7185; border: 1px solid #9f1239; border-radius: 5px; padding: 0 6px; font-family: var(--mono); font-size: .78rem; font-weight: 700; }
+.tagl { background: rgba(167, 139, 250, .14); color: #c4b5fd; border: 1px solid #5b21b6; border-radius: 5px; padding: 0 6px; font-family: var(--mono); font-size: .78rem; }
 .tags { background: rgba(34, 197, 94, .12); color: #86efac; border: 1px solid #166534; border-radius: 5px; padding: 0 6px; font-family: var(--mono); font-size: .78rem; }
 .db-reads { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: .88rem; color: #cfd6e2; }
 
@@ -526,6 +538,10 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
         grid-template-columns: 1fr 1fr; padding: 14px 10px; min-height: 0;
         grid-template-areas: "s1 s2" "s0 s3" "c c" "me me";
     }
+    .table.t3, .table.t5 { grid-template-columns: 1fr 1fr; }
+    .table.t2 { grid-template-areas: "s0 s1" "c c" "me me"; }
+    .table.t3 { grid-template-areas: "s0 s1" "s2 ." "c c" "me me"; }
+    .table.t5 { grid-template-areas: "s0 s1" "s2 s3" "s4 ." "c c" "me me"; }
     .felt { border-radius: 26px; margin: 4px; }
     .felt::after { display: none; }
     .topbar { flex-wrap: wrap; padding: 8px 12px; }
@@ -592,3 +608,12 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
 .share { margin: 0; font-family: var(--mono); font-size: .9rem; background: #05080c; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; user-select: all; }
 .daily-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .dhist { display: flex; gap: 2px; flex-wrap: wrap; font-size: 1rem; }
+
+/* ===== Round table: seats sit on an ellipse around the felt (desktop). JS sets --x/--y per seat. ===== */
+@media (min-width: 701px) {
+    .table { display: block; height: 660px; min-height: 0; padding: 0; }
+    .table .seat { position: absolute; left: var(--x, 50%); top: var(--y, 50%); transform: translate(-50%, -50%); width: clamp(185px, 26%, 245px); }
+    .table .seat.active { transform: translate(-50%, calc(-50% - 2px)); }
+    .table .seat.me { width: auto; }
+    .table .centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34%; }
+}

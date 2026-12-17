@@ -5,7 +5,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>The Trading Game · Quote, Bluff, Read the Floor</title>
-    <meta name="description" content="A trading-floor card game: quote bid–ask on the sum of 8 cards, read four AI traders, bluff, and find arbitrage. Inspired by the Citibank Trading Game." />
+    <meta name="description" content="A trading-floor card game: quote bid–ask on the sum of the cards in play, read 2 to 5 AI traders, bluff, and find arbitrage. Inspired by the Citibank Trading Game." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>" />
     <link rel="stylesheet" href="style.css" />
 </head>
@@ -19,6 +19,7 @@
         <div class="top-actions">
             <button id="statsBtn" title="Career stats &amp; badges (S)" aria-label="Career stats">🏆</button>
             <button id="helpBtn" title="How to play (?)" aria-label="How to play">❔</button>
+            <input type="range" id="volRange" class="vol" min="0" max="100" step="5" title="Volume" aria-label="Volume" />
             <button id="soundBtn" title="Sound on/off (M)" aria-label="Sound on/off">🔊</button>
         </div>
     </header>
@@ -33,7 +34,7 @@
                     <div class="pcard up deco gold"><div class="inner"><div class="face back"></div><div class="face front"><span class="c tl">20</span><span class="v">20</span><span class="c br">20</span></div></div></div>
                 </div>
                 <h1>Welcome to the floor</h1>
-                <p class="sub">17 cards. 8 in play. You see one. Quote a <b>bid–ask</b> on the total, read four traders, bluff when it pays,
+                <p class="sub">17 cards. You see one. Quote a <b>bid–ask</b> on the total of the cards in play, read the traders, bluff when it pays,
                     and grab free money when their quotes cross.</p>
                 <div class="start-rank" id="startRank"></div>
             </div>
@@ -57,6 +58,16 @@
                         <button data-diff="hard">🔴 Hard</button>
                     </div>
                     <div class="muted small" id="diffDesc"></div>
+                </div>
+
+                <div class="field">Table size
+                    <div class="seg" id="tablePick">
+                        <button data-n="2">2 traders</button>
+                        <button data-n="3">3</button>
+                        <button data-n="4">4 · classic</button>
+                        <button data-n="5">5</button>
+                    </div>
+                    <div class="muted small" id="tableDesc"></div>
                 </div>
 
                 <div class="field">Quote clock
@@ -204,12 +215,15 @@
                 <h4>The setup</h4>
                 <ul>
                     <li>Deck of 17 cards: <b>−10, 1 to 15, and 20</b> (they add up to 130).</li>
-                    <li>You and 4 AI traders get one private card each. <b>3 cards</b> lie face-down in the centre.</li>
-                    <li>The market is the <b>sum of all 8 cards</b>. Nobody knows it until the showdown.</li>
+                    <li>You and 2 to 5 AI traders (you pick the table size) get one private card each. <b>3 cards</b> lie face-down in the centre.</li>
+                    <li>The market is the <b>sum of every card in play</b> (8 at the classic 4-trader table). Nobody knows it until the showdown.</li>
                 </ul>
                 <h4>A round</h4>
                 <ol>
-                    <li>The four traders quote a <b>bid–ask</b> one by one. 58–61 means "I buy at 58, I sell at 61". Quotes are firm.</li>
+                    <li>The traders quote a <b>bid–ask</b> one by one. 58–61 means "I buy at 58, I sell at 61". Quotes are firm.</li>
+                    <li>The traders also <b>trade with each other</b> (🔁 in the blotter). It doesn't use up their quotes for you, but it's a clue: a buyer thinks the total is above that price.</li>
+                    <li>With the <b>quote clock</b> on, a crossed board doesn't wait forever: at half-time a third trader grabs it and those two quotes are pulled. With the clock off, time never matters.</li>
+                    <li>Sometimes a trader <b>waits</b> (⏳) and quotes after you, so they can read your quote first. It's random each round and depends on personality: the Quant does it most, the Rookie least. They only ever trade at your price.</li>
                     <li>You quote yours. Your bid is where you buy, your ask is where you sell.</li>
                     <li>If your bid is at or above a trader's ask, you <b>buy from them at their ask</b>. If your ask is at or below their bid, you <b>sell to them at their bid</b>.</li>
                     <li>Otherwise each trader decides from their own card and what they read from everyone's quotes (yours too): they sell to you if they think the total is below your bid, buy from you if above your ask.</li>
@@ -228,13 +242,14 @@
                 <h4>Endless mode</h4>
                 <p>Start with a 100 bankroll and play until you bust or cash out. Every 5 rounds the floor gets sharper. The traders remember each showdown: how far your quotes sit from your real fair value (and correct for it), how often you pick off crossed quotes, and which of <em>them</em> bluffs. Bluffers whose bluffs get punished bluff less. Watch the 🧬 panel.</p>
                 <h4>The maths</h4>
-                <p class="mono">fair total = your card + 7 × (130 − your card) ÷ 16</p>
-                <p>Every quote leaks information. Flip it to read a trader's card: <span class="mono">card ≈ (mid − 56.875) ÷ 0.5625</span>. The 🧮 Math desk walks through it with your numbers.</p>
+                <p class="mono">fair total = your card + hidden × (130 − your card) ÷ 16</p>
+                <p>hidden = traders + 3 centre cards: 7 at the classic table, 5 with 2 traders, 8 with 5.</p>
+                <p>Every quote leaks information. Flip it to read a trader's card (classic table): <span class="mono">card ≈ (mid − 56.875) ÷ 0.5625</span>. The 🧮 Math desk walks through it with your numbers.</p>
                 <h4>Bluffing &amp; reading</h4>
                 <ul>
                     <li>Bluffers quote away from their fair value to hide their card. Each trader has a personality: 🎩 Market Maker, 🦈 Bluffer, 🐣 Rookie, 🤖 Quant.</li>
                     <li>Their <b>tell</b> line hints at a bluff, but on harder levels tells lie more often. The dots under each seat are their history this game.</li>
-                    <li>Press 🕵️ (or keys 1–4) to call a bluff before you quote. Right calls earn XP.</li>
+                    <li>Press 🕵️ (or keys 1–5) to call a bluff before you quote. Right calls earn XP.</li>
                     <li>Bluff your own quote and sharp traders misread your card. Bluff too often and they stop believing you.</li>
                     <li>If one trader's ask is below another's bid, the board is crossed: quote through both and lock in <b>risk-free arbitrage</b>.</li>
                 </ul>

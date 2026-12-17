@@ -34,7 +34,7 @@ That is the skill this game teaches.
 • Each round:
   - You receive ONE private card (only you can see it)
   - Three cards are placed face-down in the center
-  - Five players total (you + four AI)
+  - You plus 2 to 5 AI traders (pick the table size in the menu; 4 is classic, the Daily is always 4)
 
 • The true market value is the SUM of all 8 cards.
 
@@ -45,6 +45,8 @@ That is the skill this game teaches.
 • Before you see a card, expected total of 8 cards ≈ 61.2
 • Once you hold card c, it leaves the deck, so:
     fair total = c + 7 × (130 − c) ÷ 16
+  (classic 4-trader table. In general: c + (traders + 3) × (130 − c) ÷ 16,
+   so the same card is worth less at a small table and more at a big one.)
   Card 20 → 68.1, card −10 → 51.25
 • Reading a quote: fair = 56.875 + 0.5625 × card,
   so card ≈ (quote mid − 56.875) ÷ 0.5625
@@ -53,7 +55,14 @@ The 🧮 Math desk shows these steps with your numbers.
 ────────────────────────────────
 💬 QUOTING, TRADING & SETTLEMENT
 ────────────────────────────────
-• The 4 AI traders quote bid–ask first. Quotes are firm.
+• The AI traders quote bid–ask first. Quotes are firm.
+• Sometimes a trader waits and quotes after you, reading your quote first (random each round,
+  by personality: Quant most, Rookie least, never more than half the table). They trade at your price.
+• Traders also trade with each other before your turn (shown with 🔁). Their quotes stay
+  up for you, so it costs you nothing, but it tells you what they think.
+• Quote clock on: if the board is crossed and you haven't quoted by half-time, a third
+  trader takes the arbitrage and those quotes are pulled. Clock off: no time pressure at all.
+• Volume slider next to the sound button.
 • You quote yours (e.g. 58–60: you buy at 58, sell at 60).
 • If your bid ≥ a trader's ask, you buy 1 from them at their ask.
   If your ask ≤ a trader's bid, you sell 1 to them at their bid.
