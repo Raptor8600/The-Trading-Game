@@ -1,0 +1,50 @@
+/* ===== Table decoration: overhead lamp + chip stacks ===== */
+
+/* warm light pooled on the felt, dark room edges */
+body {
+    background:
+        radial-gradient(ellipse 70% 55% at 50% 42%, transparent 40%, rgba(0, 0, 0, .7) 100%),
+        radial-gradient(900px 520px at 50% 30%, rgba(255, 196, 120, .07), transparent 70%),
+        var(--bg);
+}
+.table::before {
+    content: ''; position: absolute; left: 50%; top: -40px; width: 80%; height: calc(100% + 40px); transform: translateX(-50%);
+    background: radial-gradient(ellipse 48% 42% at 50% 50%, rgba(255, 220, 160, .20), rgba(255, 200, 120, .06) 55%, transparent 72%);
+    pointer-events: none; z-index: 0; mix-blend-mode: screen;
+}
+.felt {
+    background:
+        radial-gradient(ellipse 45% 40% at 50% 48%, rgba(255, 235, 190, .12), transparent 70%),
+        repeating-radial-gradient(circle at 50% 50%, rgba(0, 0, 0, .05) 0 2px, transparent 2px 5px),
+        radial-gradient(ellipse at center, #13704b, var(--felt2) 80%);
+}
+/* the lamp shade hanging over the table */
+.table::after {
+    content: ''; position: absolute; left: 50%; top: -26px; width: 120px; height: 18px; transform: translateX(-50%);
+    border-radius: 0 0 60px 60px / 0 0 18px 18px;
+    background: linear-gradient(#2a2f38, #12151b); box-shadow: 0 10px 30px 6px rgba(255, 210, 140, .35), inset 0 -3px 6px rgba(255, 220, 160, .45);
+    pointer-events: none; z-index: 2;
+}
+
+/* chip stacks: 100 black, 25 green, 5 red, 1 white; the number is the exact total */
+.chips { display: flex; flex-direction: column; align-items: center; position: absolute; right: -40px; bottom: 6px; z-index: 3; cursor: help; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .6)); }
+.chips .stacks { display: flex; gap: 3px; align-items: flex-end; }
+.chips .stack { display: flex; flex-direction: column-reverse; position: relative; }
+.chips .stack.empty { width: 28px; height: 9px; border: 1px dashed rgba(255, 255, 255, .25); border-radius: 50%; }
+.chips i {
+    display: block; width: 28px; height: 9px; margin-top: -2px; border-radius: 50%;
+    background: var(--cc); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .35), 0 0 0 1px rgba(0, 0, 0, .45);
+    background-image: repeating-linear-gradient(90deg, transparent 0 4px, var(--ce) 4px 7px);
+}
+.chips i.k100 { --cc: #3b3f4a; --ce: rgba(255, 213, 74, .95); }
+.chips i.k25 { --cc: #15803d; --ce: rgba(255, 255, 255, .75); }
+.chips i.k5 { --cc: #dc2626; --ce: rgba(255, 255, 255, .75); }
+.chips i.k1 { --cc: #f1f5f9; --ce: rgba(37, 99, 235, .7); }
+.chips em { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); font: 700 9px var(--mono); color: #ffe1a3; font-style: normal; }
+.chips .camt { font: 700 11px var(--mono); color: #ffe1a3; background: rgba(0, 0, 0, .6); padding: 0 4px; border-radius: 4px; margin-top: 2px; }
+.seat.me .chips { right: -44px; bottom: 6px; }
+
+@media (max-width: 700px) {
+    .table::after { display: none; }
+    .chips, .seat.me .chips { right: 6px; bottom: 6px; }
+}

@@ -637,3 +637,9 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
 .guess-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .guess-btns button { text-align: left; }
 @media (prefers-reduced-motion: reduce) { .avatar.guessable, .seat.revealed { animation: none; } }
+
+/* ===== Bankroll mode: trade size ===== */
+.sizebox { display: flex; align-items: center; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 8px 0 2px; font-family: var(--mono); }
+.sizebox .sz-label { color: var(--amber); font-weight: 800; letter-spacing: .1em; font-size: .8rem; }
+.sizebox b { font-size: 1.4rem; color: #ffe1a3; min-width: 1.2ch; text-align: center; }
+.sizebox button { padding: 3px 12px; }

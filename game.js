@@ -208,10 +208,12 @@
 
     // Settle your fills against the true total T. P&L = position × (T − price).
     function settle(fills, T) {
-        const rows = fills.map((f) => Object.assign({}, f, { pnl: f.side === 'buy' ? T - f.price : f.price - T }));
+        // each fill can be several lots (Bankroll mode): P&L and position scale with qty
+        const rows = fills.map((f) => Object.assign({}, f, { pnl: (f.qty || 1) * (f.side === 'buy' ? T - f.price : f.price - T) }));
         const total = sum(rows.map((r) => r.pnl));
-        const buys = fills.filter((f) => f.side === 'buy').map((f) => f.price).sort((a, b) => a - b);
-        const sells = fills.filter((f) => f.side === 'sell').map((f) => f.price).sort((a, b) => b - a);
+        const lots = (side) => fills.filter((f) => f.side === side).flatMap((f) => Array(f.qty || 1).fill(f.price));
+        const buys = lots('buy').sort((a, b) => a - b);
+        const sells = lots('sell').sort((a, b) => b - a);
         const pairs = Math.min(buys.length, sells.length);
         let locked = 0; // matched buy+sell pairs: profit no matter what T is (arbitrage)
         for (let i = 0; i < pairs; i++) locked += sells[i] - buys[i];
@@ -254,6 +256,9 @@
         ['fullhouse', '🎰', 'Full House', 'Every trader at a table of 4 or more trades with you in one round.'],
         ['arb3', '⚡', 'Arb Machine', 'Lock in 3 arbitrages in one game.'],
         ['tamer', '🦈', 'Shark Tamer', 'Profit off the Bluffer on a round they bluffed.'],
+        ['bk300', '💰', 'Making Bank', 'Grow your Bankroll-mode bankroll to 300.'],
+        ['margin', '📞', 'Margin Call', 'Get wiped out in Bankroll mode. Everyone does once.'],
+        ['bigsize', '🐋', 'Size Matters', 'Win a Bankroll round at your maximum size.'],
         ['profiler', '🧐', 'Profiler', 'Guess 5 hidden trader types right.'],
         ['tilt', '😤', 'Tilt Master', 'Profit off a Tilter while they\'re on tilt.'],
         ['mental', '🧠', 'Mental Math', 'Finish a game in profit without opening the Math desk.'],
@@ -307,7 +312,10 @@
         return DEFAULT();
     }
     let store = loadStore();
-    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode */ } };
+    const QS = new URLSearchParams(location.search);
+    const DEMO = QS.has('demo'); // preview mode: plays a game without touching your saved stats or making noise
+    if (DEMO) store.settings.sound = false;
+    const save = () => { if (DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode */ } };
 
     /* ---------- sound ---------- */
     const sfx = { click: new Audio('click.mp3'), success: new Audio('success.mp3') };
@@ -339,7 +347,14 @@
     /* ---------- game state ---------- */
     let S = { phase: 'start' };
     const D = () => S.d || DIFFS[S.diff];
-    const endless = () => S.mode === 'endless';
+    const endless = () => S.mode === 'endless' || S.mode === 'bankroll'; // Bankroll mode is an Endless run with a saved bankroll
+    const bkMode = () => S.mode === 'bankroll';
+    const BK_START = 100;
+    const bkState = () => { store.bk = store.bk && typeof store.bk === 'object' ? store.bk : { bank: BK_START, peak: BK_START, calls: 0, rounds: 0 }; return store.bk; };
+    const bank = () => S.startBank + S.gamePnl;
+    // Size limit: 1 lot per 40 of bankroll, 1 to 5. Bigger size = bigger swings, and traders want more edge.
+    const maxSizeAt = (b) => Math.max(1, Math.min(5, Math.floor(b / 40)));
+    const maxSize = () => (bkMode() ? maxSizeAt(bank()) : 1);
     const daily = () => S.mode === 'daily';
     const RNG = { seats: Math.random, deal: Math.random, quote: Math.random, trade: Math.random, floor: Math.random };
     function dailyState() {
@@ -353,12 +368,13 @@
         const sq = rec.rounds.map((x) => (x > 0 ? '🟩' : x < 0 ? '🟥' : '⬜')).join('');
         return `📈 The Trading Game · Daily #${dailyNumber(key)}\n${signed(rec.pnl)} P&L ${sq}${liveStreak() > 1 ? ` · 🔥${liveStreak()}-day streak` : ''}`;
     }
-    const level = () => Math.floor(Math.max(0, S.round - 1) / 5);
+    const level = () => (S.mode === 'bankroll' ? 3 : 0) + Math.floor(Math.max(0, S.round - 1) / 5); // Bankroll starts past Hard
     const BANKROLL = 100;
 
     function show(id) {
+        const changed = $(id).hidden; // only jump to the top when you actually move to another screen
         ['startScreen', 'gameScreen', 'summaryScreen'].forEach((x) => { $(x).hidden = x !== id; });
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (changed) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     /* ================= START SCREEN ================= */
@@ -380,6 +396,8 @@
             ? `<b>Daily #${dailyNumber(today)}</b>: everyone gets the same 5 deals, the same traders and the same quotes today (Medium). Your first run of the day is scored (quitting it counts as used); replays are practice.` +
               (done ? ` <span class="pos">Done today: ${signed(done.pnl)} ${done.rounds.map((x) => (x > 0 ? '🟩' : x < 0 ? '🟥' : '⬜')).join('')}</span>` : ' <span class="warn">Not played yet today.</span>') +
               ` <span class="muted">Streak 🔥${liveStreak()} · best ${dailyState().best == null ? '—' : signed(dailyState().best)}</span>`
+            : st.mode === 'bankroll'
+            ? `<b>Margin Call difficulty.</b> Your bankroll is <b>saved between visits</b>: right now <b class="${bkState().bank >= BK_START ? 'pos' : 'neg'}">${bkState().bank}</b> (peak ${bkState().peak}, margin calls ${bkState().calls}). The floor starts past Hard and keeps getting sharper. Trade bigger size when you're confident: 1 lot per 40 of bankroll, up to 5, and every lot multiplies your P&amp;L. Hit zero and it's a <b>margin call</b>: back to ${BK_START}.`
             : st.mode === 'endless'
             ? `Start with a <b>${BANKROLL}</b> bankroll and play until you bust or cash out. The traders get sharper every 5 rounds and <b>study how you play</b>: your bluffs, your shading, your arbitrage hunting. They watch each other too.${store.endlessBest ? ` <span class="muted">Best run: ${store.endlessBest.rounds} rounds, ${signed(store.endlessBest.pnl)}.</span>` : ''}`
             : `5 rounds. Score as much P&amp;L as you can.`;
@@ -449,8 +467,9 @@
             phase: 'deal', mode: st.mode, diff: st.mode === 'daily' ? 'medium' : st.diff, dayKey: key, dailyScored: st.mode === 'daily' && !dailyState().results[key] && dailyState().attempted !== key, timer: st.timer, name: st.name || 'You', round: 0,
             seats: [],
             rounds: [], cum: [0], gamePnl: 0, gameXp: 0, newBadges: [], streak: 0, bestStreakGame: 0, minPnl: 0, yourBluffs: 0,
-            hintUsed: false, arbCount: 0, brain: { offs: [], crossTakes: 0 }, rep: repSetting(), ids: idsSetting(), rotate: matesSetting() === 'rotate', tables: 1,
+            hintUsed: false, arbCount: 0, brain: { offs: [], crossTakes: 0 }, rep: repSetting(), ids: idsSetting(), rotate: matesSetting() === 'rotate', tables: 1, size: 1,
         };
+        S.startBank = S.mode === 'bankroll' ? bkState().bank : BANKROLL;
         S.seats = makeSeats(RNG.seats);
         if (S.dailyScored) { dailyState().attempted = key; save(); } // one scored try per day: quitting forfeits it
         const today = new Date().toDateString();
@@ -491,9 +510,11 @@
                 <div class="bubble" id="bubble${i}"><span class="muted">…</span></div>
               </div>
               <div class="seat-foot"><div class="hist" id="hist${i}"></div><div class="stamp" id="stamp${i}"></div></div>
+              <div class="chips" id="chips${i}"></div>
             </div>`).join('');
         document.querySelectorAll('.callbtn').forEach((b) => { b.onclick = () => toggleCall(+b.dataset.i); });
         S.seats.forEach((_, i) => { paintSeat(i); $('av' + i).onclick = () => openGuess(i); });
+        renderChips();
         S.seats.forEach((_, i) => seatAt($('seat' + i), 90 + step * (i + 1), 37, 35));
         seatAt($('meSeat'), 90, 0, 37);
         $('meName').textContent = S.name;
@@ -525,6 +546,7 @@
             toast('<span class="te">🚪</span><div><b>New table</b><div class="small">Fresh faces. They don\'t know how you played, only your reputation.</div></div>');
         }
         S.d = endless() ? endlessDiff(level()) : DIFFS[S.diff];
+        if (bkMode()) S.d = Object.assign({}, S.d, { label: `Bankroll L${level() + 1}`, emoji: '💰', desc: 'Margin Call difficulty: saved bankroll, you pick the size.' });
         ['deal', 'quote', 'trade', 'floor'].forEach((k) => { RNG[k] = daily() ? seeded('daily', S.dayKey, S.round, k) : Math.random; });
         if (endless() && S.round > 1 && (S.round - 1) % 5 === 0) toast(`<span class="te">📈</span><div><b>Level ${level() + 1}: the floor gets sharper</b><div class="small">Bluffs bigger, tells less reliable, max spread ${D().maxSpread}.</div></div>`, 'rank');
         $('diffTag').textContent = `${D().emoji} ${D().label}`;
@@ -707,12 +729,35 @@
             return `<i class="rdot ${r ? pnlCls(r.pnl) : k === S.round - 1 ? 'cur' : ''}" title="Round ${k + 1}${r ? ': ' + signed(r.pnl) : ''}"></i>`;
         }).join('');
         return `<span class="hud-round">${endless() ? `Round <b>${S.round}</b> · L${level() + 1}` : `Round <b>${S.round}</b>/${ROUNDS}`} ${dots}</span>` +
-            (endless() ? `<span>Bankroll <b class="${BANKROLL + S.gamePnl > 30 ? '' : 'neg'}">${BANKROLL + S.gamePnl}</b></span>` : '') +
+            (endless() ? `<span>Bankroll <b class="${bank() > 30 ? '' : 'neg'}">${bank()}</b></span>` : '') +
+            (bkMode() ? `<span>Size <b>${S.size}</b>/${maxSize()}</span>` : '') +
             `<span>P&amp;L <b class="${pnlCls(S.gamePnl)}">${signed(S.gamePnl)}</b></span>` +
             `<span>XP <b>+${S.gameXp}</b></span>` +
             (S.streak >= 2 ? `<span class="streak">🔥 ${S.streak}</span>` : '');
     }
 
+    // Chip stacks: exact amounts in casino denominations (100 black, 25 green, 5 red, 1 white).
+    // Bankroll and Endless: your stack is your real bankroll. Other modes: everyone sits down with 100 and the stack is 100 + P&L.
+    // Traders always show 100 + their P&L against you this game.
+    const CHIP_START = 100;
+    const DENOMS = [[100, 'k100'], [25, 'k25'], [5, 'k5'], [1, 'k1']];
+    function chipsHTML(amount, label) {
+        let left = Math.max(0, Math.round(amount));
+        const stacks = DENOMS.map(([v, cls]) => { const n = Math.floor(left / v); left -= n * v; return n ? `<span class="stack" title="${n} × ${v}">${Array.from({ length: Math.min(n, 12) }, () => `<i class="${cls}"></i>`).join('')}${n > 12 ? `<em>×${n}</em>` : ''}</span>` : ''; }).join('');
+        return `<span class="stacks">${stacks || '<span class="stack empty"></span>'}</span><span class="camt">${Math.max(0, Math.round(amount))}</span>`;
+    }
+    function myStack() { return endless() ? bank() : CHIP_START + (S.gamePnl || 0); }
+    function renderChips() {
+        if (!S.seats) return;
+        S.seats.forEach((s, i) => {
+            const el = $('chips' + i); if (!el) return;
+            el.innerHTML = chipsHTML(CHIP_START + s.pnl);
+            el.title = `${s.name}'s chips: started with ${CHIP_START}, ${s.pnl >= 0 ? 'won' : 'lost'} ${Math.abs(s.pnl)} against you this game = ${CHIP_START + s.pnl}`;
+        });
+        const me = $('meChips');
+        me.innerHTML = chipsHTML(myStack());
+        me.title = bkMode() ? `Your bankroll: ${bank()} (saved between visits)` : endless() ? `Your bankroll this run: ${bank()}` : `Your chips: ${CHIP_START} to start ${signed(S.gamePnl || 0)} P&L = ${myStack()}`;
+    }
     function renderHist(i) {
         const all = S.seats[i].hist, h = all.slice(-8);
         const bl = all.filter((x) => x.bluff).length, early = all.filter((x) => !x.late).length;
@@ -773,6 +818,9 @@
     function startQuotePhase() {
         S.phase = 'quote';
         S.quotesIn = true;
+        S.size = Math.min(S.size || 1, maxSize());
+        $('sizeBox').hidden = !bkMode();
+        renderSize();
         const base = Math.round(NO_INFO);
         $('bidIn').value = base - 1; $('askIn').value = base + 1;
         lockDesk(false);
@@ -874,6 +922,19 @@
             setBoard(i); setTicker();
             await wait(350, id);
         }
+    }
+    function renderSize() {
+        if (!bkMode()) return;
+        $('sizeVal').textContent = S.size;
+        $('sizeMax').textContent = `max ${maxSize()} · each lot multiplies your P&L`;
+        $('sizeDown').disabled = S.phase !== 'quote' || S.size <= 1;
+        $('sizeUp').disabled = S.phase !== 'quote' || S.size >= maxSize();
+    }
+    function changeSize(d) {
+        if (!bkMode() || S.phase !== 'quote') return;
+        S.size = Math.max(1, Math.min(maxSize(), S.size + d));
+        beep(500 + S.size * 80, 0.05, 'triangle', 0.04);
+        renderSize(); $('hud').innerHTML = hudHTML();
     }
     function lockDesk(lock) {
         ['bidIn', 'askIn', 'quoteBtn'].forEach((id) => { $(id).disabled = lock; });
@@ -994,20 +1055,21 @@
                 $('seat' + i).classList.add('active');
                 $('bubble' + i).innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
                 await wait(420 + Math.random() * 250, id);
-                const dec = decideTrade(seatP(i), D(), S.deal.ai[i], q, S.you, reads, RNG.trade, S.late.has(i), !S.late.has(i) && !S.pulled.has(i));
+                const sz = S.size || 1, dd = sz > 1 ? Object.assign({}, D(), { edge: D().edge * (1 + 0.15 * (sz - 1)) }) : D(); // bigger size: they want more edge
+                const dec = decideTrade(seatP(i), dd, S.deal.ai[i], q, S.you, reads, RNG.trade, S.late.has(i), !S.late.has(i) && !S.pulled.has(i));
                 dec.seat = i; S.quotes[i].decision = dec;
                 $('seat' + i).classList.remove('active');
                 showTell(i);
                 const st = $('stamp' + i);
                 if (dec.side) {
-                    S.fills.push({ seat: i, side: dec.side, price: dec.price, why: dec.why });
+                    S.fills.push({ seat: i, side: dec.side, price: dec.price, why: dec.why, qty: sz });
                     const youBuy = dec.side === 'buy';
                     st.className = 'stamp show ' + (youBuy ? 'buy' : 'sell');
                     st.textContent = youBuy ? `SELLS YOU @${dec.price}` : `BUYS FROM YOU @${dec.price}`;
                     $('seat' + i).classList.add(youBuy ? 'filled-buy' : 'filled-sell');
-                    flyChip($('seat' + i), $('meSeat'), youBuy ? `+1 @${dec.price}` : `−1 @${dec.price}`, youBuy ? 'buy' : 'sell', !youBuy);
+                    flyChip($('seat' + i), $('meSeat'), youBuy ? `+${sz} @${dec.price}` : `−${sz} @${dec.price}`, youBuy ? 'buy' : 'sell', !youBuy);
                     beep(youBuy ? 660 : 520, 0.09, 'triangle', 0.05);
-                    blot(`<b>${esc(seat.name)}</b> ${youBuy ? 'sold you 1 @' : 'bought 1 from you @'}<b>${dec.price}</b>${dec.why === 'firm' ? ' <span class="muted">(your quote crossed theirs: their price)</span>' : S.late.has(i) ? ' <span class="muted">(quoted after you)</span>' : ''}`, youBuy ? 'buy' : 'sell');
+                    blot(`<b>${esc(seat.name)}</b> ${youBuy ? `sold you ${sz} @` : `bought ${sz} from you @`}<b>${dec.price}</b>${dec.why === 'firm' ? ' <span class="muted">(your quote crossed theirs: their price)</span>' : S.late.has(i) ? ' <span class="muted">(quoted after you)</span>' : ''}`, youBuy ? 'buy' : 'sell');
                 } else {
                     st.className = 'stamp show pass'; st.textContent = 'PASS';
                     blot(`<b>${esc(seat.name)}</b> passed`, 'pass');
@@ -1169,10 +1231,17 @@
         if (endless()) {
             if (S.round >= 10) award('marathon');
             if (S.round >= 25) award('institution');
-            if (level() >= 2 && st.total > 0) award('adapt');
+            if (level() - (bkMode() ? 3 : 0) >= 2 && st.total > 0) award('adapt');
+        }
+        if (bkMode()) {
+            const b = bkState();
+            b.bank = bank(); b.peak = Math.max(b.peak, b.bank); b.rounds++;
+            if (b.bank >= 300) award('bk300');
+            if (S.size > 1 && S.size === maxSizeAt(bank() - st.total) && st.total > 0) award('bigsize');
         }
         learnAfterRound(st);
         renderIntel();
+        renderChips();
         addXp(xp);
         save();
         rec.badges = S.newBadges.slice(before);
@@ -1188,12 +1257,12 @@
 
     function showPnl(rec) {
         const st = rec.st, name = (i) => esc(S.seats[i].name);
-        const rows = st.rows.map((r) => `<tr><td>${r.side === 'buy' ? `Bought from ${name(r.seat)} @${r.price}` : `Sold to ${name(r.seat)} @${r.price}`}</td>` +
-            `<td class="muted">${r.side === 'buy' ? `${rec.T} − ${r.price}` : `${r.price} − ${rec.T}`}</td><td class="${pnlCls(r.pnl)}">${signed(r.pnl)}</td></tr>`).join('');
+        const rows = st.rows.map((r) => { const q = r.qty || 1, m = q > 1 ? `${q} × ` : '', l = q > 1 ? ` ${q} lots` : ''; return `<tr><td>${r.side === 'buy' ? `Bought${l} from ${name(r.seat)} @${r.price}` : `Sold${l} to ${name(r.seat)} @${r.price}`}</td>` +
+            `<td class="muted">${m}${r.side === 'buy' ? `(${rec.T} − ${r.price})` : `(${r.price} − ${rec.T})`}</td><td class="${pnlCls(r.pnl)}">${signed(r.pnl)}</td></tr>`; }).join('');
         const arbLine = st.pairs ? `<div class="arbline">${st.locked > 0 ? '⚡' : '•'} ${st.pairs} matched buy/sell pair${st.pairs > 1 ? 's' : ''}: <b class="${pnlCls(st.locked)}">${signed(st.locked)}</b> locked in no matter the total${st.pairs < st.rows.length ? ` · open position ${st.position > 0 ? '+' : ''}${st.position} made <b class="${pnlCls(st.open)}">${signed(st.open)}</b>` : ''}</div>` : '';
         const title = rec.froze ? '⏰ Sat out' : st.rows.length === 0 ? '😶 No fills' : st.total > 0 ? '💚 Profit' : st.total < 0 ? '🔻 Loss' : '➖ Flat';
         $('pnlBody').innerHTML = `
-            <div class="pnl-title">${title} · ${endless() ? `Round ${rec.round} · Bankroll ${BANKROLL + S.gamePnl}` : `Round ${rec.round}/${ROUNDS}`}</div>
+            <div class="pnl-title">${title} · ${endless() ? `Round ${rec.round} · Bankroll ${bank()}` : `Round ${rec.round}/${ROUNDS}`}</div>
             <div class="pnl-big ${pnlCls(st.total)}" id="pnlBig">${signed(0)}</div>
             <div class="muted">True total <b>${rec.T}</b> · P&amp;L per lot = position × (true total − price)</div>
             ${rows ? `<table class="breakdown"><tbody>${rows}</tbody><tfoot><tr><td>Round P&amp;L</td><td></td><td class="${pnlCls(st.total)}">${signed(st.total)}</td></tr></tfoot></table>` : `<p class="muted">${rec.froze ? 'The clock ran out before you had a valid quote.' : 'Nobody thought your price was worth hitting, and no quote crossed yours.'}</p>`}
@@ -1214,15 +1283,15 @@
         S.phase = 'debrief';
         $('debrief').hidden = false;
         $('nextBtn').hidden = false;
-        const more = endless() ? BANKROLL + S.gamePnl > 0 : S.round < ROUNDS;
-        $('nextBtn').innerHTML = more ? `Next round ▶ <kbd>Enter</kbd>` : `🏁 ${endless() ? 'Busted! See your run' : 'Game summary'} <kbd>Enter</kbd>`;
-        banner(more ? 'Read the debrief, then deal the next round.' : endless() ? '💥 Bankroll gone. The desk is closing your account.' : 'Last round done. See your summary.', more ? '' : 'bad');
+        const more = endless() ? bank() > 0 : S.round < ROUNDS;
+        $('nextBtn').innerHTML = more ? `Next round ▶ <kbd>Enter</kbd>` : `🏁 ${bkMode() ? '📞 Margin call' : endless() ? 'Busted! See your run' : 'Game summary'} <kbd>Enter</kbd>`;
+        banner(more ? 'Read the debrief, then deal the next round.' : bkMode() ? '📞 Margin call: your bankroll is gone. Risk management wins this mode.' : endless() ? '💥 Bankroll gone. The desk is closing your account.' : 'Last round done. See your summary.', more ? '' : 'bad');
         $('debrief').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
     function continueGame() {
         if (S.phase !== 'debrief') return;
         play('click');
-        const more = endless() ? BANKROLL + S.gamePnl > 0 : S.round < ROUNDS;
+        const more = endless() ? bank() > 0 : S.round < ROUNDS;
         if (more) guard(nextRound()); else showSummary();
     }
 
@@ -1312,8 +1381,13 @@
                 <div class="daily-row"><button class="small" id="copyBtn">📋 Copy result</button><span class="muted small">Streak 🔥${liveStreak()} · best ${signed(ds.best)} · new deal at midnight</span></div>
                 <div class="dhist">${recent}</div></div>`;
         }
-        store.history.push({ t: Date.now(), pnl, diff: endless() ? 'endless' : daily() ? 'daily' : S.diff, xp: S.gameXp, rounds: S.rounds.length });
-        if (endless()) {
+        store.history.push({ t: Date.now(), pnl, diff: bkMode() ? 'bankroll' : endless() ? 'endless' : daily() ? 'daily' : S.diff, xp: S.gameXp, rounds: S.rounds.length });
+        let bkLine = '';
+        if (bkMode()) {
+            const b = bkState();
+            if (bank() <= 0) { b.calls++; b.bank = BK_START; award('margin'); bkLine = `📞 Margin call. Your bankroll was wiped out and reset to ${BK_START}.`; }
+            else bkLine = `Bankroll saved: <b>${b.bank}</b> (started this session at ${S.startBank}). Peak ${b.peak}.`;
+        } else if (endless()) {
             const b = store.endlessBest;
             if (!b || S.rounds.length > b.rounds || (S.rounds.length === b.rounds && pnl > b.pnl)) store.endlessBest = { rounds: S.rounds.length, pnl };
         }
@@ -1328,7 +1402,7 @@
         if (store.games >= 10) award('vet');
         save();
         const r = RANKS[rankIndex(store.xp)];
-        const grade = endless() ? (BANKROLL + pnl <= 0 ? ['💥', `Busted after ${S.rounds.length} rounds`] : ['💼', `Cashed out after ${S.rounds.length} rounds`]) : pnl >= 60 ? ['S', 'Legendary desk'] : pnl >= 30 ? ['A', 'Strong trading'] : pnl > 0 ? ['B', 'In the green'] : pnl === 0 ? ['C', 'Flat'] : pnl > -20 ? ['D', 'Small loss'] : ['F', 'Blown up'];
+        const grade = bkMode() ? (bank() <= 0 ? ['📞', `Margin call after ${S.rounds.length} rounds`] : ['💰', `Stepped away after ${S.rounds.length} rounds`]) : endless() ? (bank() <= 0 ? ['💥', `Busted after ${S.rounds.length} rounds`] : ['💼', `Cashed out after ${S.rounds.length} rounds`]) : pnl >= 60 ? ['S', 'Legendary desk'] : pnl >= 30 ? ['A', 'Strong trading'] : pnl > 0 ? ['B', 'In the green'] : pnl === 0 ? ['C', 'Flat'] : pnl > -20 ? ['D', 'Small loss'] : ['F', 'Blown up'];
         const rows = S.rounds.map((x) => `<tr><td>${x.round}</td><td>${cardTxt(x.card)}</td><td>${x.you ? qTxt(x.you) : '—'}</td><td>${x.T}</td><td>${x.st.rows.length}</td><td class="${pnlCls(x.pnl)}">${signed(x.pnl)}</td><td>+${x.xp}</td></tr>`).join('');
         const dossier = S.seats.map((s) => { const bl = s.hist.filter((h) => h.bluff).length; return `<div class="dos"><span class="avatar sm">${s.p.emoji}</span><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.p.label)}</span><div class="small">bluffed ${bl}/${s.hist.length} · avg miss vs fair ${s.hist.length ? num(s.hist.reduce((a, h) => a + Math.abs(h.offset), 0) / s.hist.length) : '—'} · their P&amp;L vs you <span class="${pnlCls(s.pnl)}">${signed(s.pnl)}</span>${s.tablePnl ? ` · vs the other traders <span class="${pnlCls(s.tablePnl)}">${signed(s.tablePnl)}</span>` : ''}</div></div></div>`; }).join('');
         const badges = S.newBadges.map((id) => { const b = BADGES.find((x) => x.id === id); return `<span class="badge-pill">${b.emoji} ${esc(b.name)}</span>`; }).join('') || '<span class="muted">No new badges this game.</span>';
@@ -1336,7 +1410,7 @@
           <div class="panel summary">
             <div class="sum-head">
               <div class="grade g${grade[0].length === 1 ? grade[0] : 'E'}">${grade[0]}</div>
-              <div><div class="muted">${daily() ? `Daily #${dailyNumber(S.dayKey)}${S.dailyScored ? '' : ' · practice'}` : endless() ? `Endless run · reached level ${level() + 1}` : `Game over · ${d.emoji} ${d.label}`}</div><div class="sum-pnl ${pnlCls(pnl)}">${signed(pnl)}</div><div>${grade[1]}${S.bestStreakGame >= 2 ? ` · best streak 🔥${S.bestStreakGame}` : ''}</div></div>
+              <div><div class="muted">${daily() ? `Daily #${dailyNumber(S.dayKey)}${S.dailyScored ? '' : ' · practice'}` : bkMode() ? `Bankroll session · Margin Call difficulty L${level() + 1}` : endless() ? `Endless run · reached level ${level() + 1}` : `Game over · ${d.emoji} ${d.label}`}</div><div class="sum-pnl ${pnlCls(pnl)}">${signed(pnl)}</div><div>${grade[1]}${S.bestStreakGame >= 2 ? ` · best streak 🔥${S.bestStreakGame}` : ''}</div>${bkLine ? `<div class="small">${bkLine}</div>` : ''}</div>
               <div class="sum-rank"><div class="rank-emoji">${r.emoji}</div><div><div class="rank-name">${esc(r.name)}</div><div class="muted small">+${S.gameXp} XP this game</div>${xpBar()}</div></div>
             </div>
             <div class="sum-grid">
@@ -1539,7 +1613,7 @@
 
     async function quitGame() {
         if (endless() && S.rounds.length) {
-            const ok = await confirmBox('Cash out?', `End this Endless run at <b>${signed(S.gamePnl)}</b> after ${S.rounds.length} rounds. ${S.phase === 'debrief' || S.phase === 'pnl' ? '' : 'The round in progress won\'t count.'}`, 'Cash out');
+            const ok = await confirmBox(bkMode() ? 'Step away from the desk?' : 'Cash out?', bkMode() ? `Your bankroll of <b>${bank()}</b> is saved for next time. ${S.phase === 'debrief' || S.phase === 'pnl' ? '' : 'The round in progress won\'t count.'}` : `End this Endless run at <b>${signed(S.gamePnl)}</b> after ${S.rounds.length} rounds. ${S.phase === 'debrief' || S.phase === 'pnl' ? '' : 'The round in progress won\'t count.'}`, 'Cash out');
             if (!ok) return;
             RUN++; stopTimer(); closeModal('pnlModal');
             showSummary();
@@ -1569,6 +1643,8 @@
         $('helpBtn').onclick = () => openModal('helpModal');
         $('quitBtn').onclick = quitGame;
         $('quoteBtn').onclick = () => guard(submitQuote(false));
+        $('sizeDown').onclick = () => changeSize(-1);
+        $('sizeUp').onclick = () => changeSize(1);
         $('nextBtn').onclick = continueGame;
         $('stepBtn').onclick = () => revealStep(false);
         $('allBtn').onclick = () => revealStep(true);
@@ -1609,6 +1685,7 @@
             }
             if (inNum) return;
             const lk = k.toLowerCase();
+            if (k === '[' || k === ']') return changeSize(k === ']' ? 1 : -1);
             if (lk === 'h') revealStep(false);
             else if (lk === 'm') $('soundBtn').click();
             else if (k === '?') openModal('helpModal');
@@ -1616,6 +1693,7 @@
             else if (/^[1-5]$/.test(k)) toggleCall(+k - 1);
         });
         renderStart();
+        if (DEMO) { Object.assign(store.settings, { mode: 'classic', fast: true, timer: 0, ids: 'some', mates: 'same' }); startGame(); }
     }
     init();
 })();

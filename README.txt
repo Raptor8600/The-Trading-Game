@@ -63,6 +63,13 @@ The 🧮 Math desk shows these steps with your numbers.
 • Quote clock on: if the board is crossed and you haven't quoted by half-time, a third
   trader takes the arbitrage and those quotes are pulled. Clock off: no time pressure at all.
 • Volume slider next to the sound button.
+• Table look: an overhead lamp over the felt, and chip stacks showing exact amounts
+  (100 black, 25 green, 5 red, 1 white). Your stack is your real bankroll in Bankroll and
+  Endless, otherwise 100 + your P&L. Traders show 100 + their P&L against you. Hover for details.
+• 💰 Bankroll mode (Margin Call difficulty): bankroll starts at 100 and is saved between
+  visits. Floor starts past Hard and learns you like Endless. Pick your size each round
+  (1 lot per 40 of bankroll, max 5; − / + or [ and ]): P&L multiplies, and traders want
+  more edge to trade big size. Zero = margin call, bankroll resets to 100.
 • You quote yours (e.g. 58–60: you buy at 58, sell at 60).
 • If your bid ≥ a trader's ask, you buy 1 from them at their ask.
   If your ask ≤ a trader's bid, you sell 1 to them at their bid.

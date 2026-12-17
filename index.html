@@ -7,7 +7,8 @@
     <title>The Trading Game · Quote, Bluff, Read the Floor</title>
     <meta name="description" content="A trading-floor card game: quote bid–ask on the sum of the cards in play, read 2 to 5 AI traders, bluff, and find arbitrage. Inspired by the Citibank Trading Game." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>" />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=3.3" />
+    <link rel="stylesheet" href="decor.css?v=3.3" />
 </head>
 
 <body>
@@ -47,6 +48,7 @@
                         <button data-mode="classic">🎯 Classic · 5 rounds</button>
                         <button data-mode="endless">♾️ Endless · AIs learn</button>
                         <button data-mode="daily">📅 Daily challenge</button>
+                        <button data-mode="bankroll">💰 Bankroll (Margin Call difficulty)</button>
                     </div>
                     <div class="muted small" id="modeDesc"></div>
                 </div>
@@ -153,7 +155,7 @@
                         </div>
                         <div class="seat me" id="meSeat" style="grid-area:me">
                             <div class="cardslot" id="myCard"></div>
-                            <div class="me-info"><div class="sname" id="meName">You</div><div class="stag">Your private card</div></div>
+                            <div class="chips" id="meChips"></div><div class="me-info"><div class="sname" id="meName">You</div><div class="stag">Your private card</div></div>
                         </div>
                     </div>
 
@@ -176,6 +178,13 @@
                                     <button class="stepbtn" data-w="ask" data-d="1" aria-label="Ask up">+</button>
                                 </div>
                             </div>
+                        </div>
+                        <div class="sizebox" id="sizeBox" hidden>
+                            <span class="sz-label">SIZE</span>
+                            <button id="sizeDown" aria-label="Smaller size">−</button>
+                            <b id="sizeVal">1</b><span>lot(s)</span>
+                            <button id="sizeUp" aria-label="Bigger size">+</button>
+                            <span class="muted small" id="sizeMax"></span> <kbd>[</kbd><kbd>]</kbd>
                         </div>
                         <div class="timer" id="timerBar" hidden><i></i><span></span></div>
                         <div class="desk-actions">
@@ -271,6 +280,8 @@
                 <p>You never need cards to sell. Each trade is a contract settled in cash on the total. Selling at 60 means you pay out if the total ends above 60: at 70 you lose 10. So a careless ask costs exactly as much as a careless bid.</p>
                 <h4>Daily challenge</h4>
                 <p>One game a day with the same seats, deals, quotes and tells for everyone (Medium). Your first run each day is scored and builds your streak; replays are practice. Copy your result to compare with friends.</p>
+                <h4>💰 Bankroll mode (Margin Call difficulty)</h4>
+                <p>The hardest way to play. Your bankroll starts at 100 and is <b>saved between visits</b>, so every session builds on the last. The traders start sharper than Hard, learn your habits like Endless, and keep getting sharper. You choose your <b>size</b> each round (− / + or the [ and ] keys): 1 lot per 40 of bankroll, up to 5. Every trade is that many lots, so P&amp;L multiplies, and traders want a bigger edge before trading big size with you. Size up when your read is strong, size down when it isn't. Hit zero and it's a margin call: your bankroll resets to 100.</p>
                 <h4>Endless mode</h4>
                 <p>Start with a 100 bankroll and play until you bust or cash out. Every 5 rounds the floor gets sharper. The traders remember each showdown: how far your quotes sit from your real fair value (and correct for it), how often you pick off crossed quotes, and which of <em>them</em> bluffs. Bluffers whose bluffs get punished bluff less. Watch the 🧬 panel.</p>
                 <h4>The math</h4>
@@ -321,7 +332,7 @@
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="burst" id="burst" aria-hidden="true"></div>
 
-    <script src="game.js"></script>
+    <script src="game.js?v=3.3"></script>
 </body>
 
 </html>
