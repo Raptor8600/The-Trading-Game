@@ -45,6 +45,13 @@
     const sample = (arr, k, rng) => shuffle(arr, rng).slice(0, k); // without replacement
     function gauss(rng = Math.random) { let u = 0; while (!u) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); }
     const uni = (lo, hi, rng) => lo + (hi - lo) * rng();
+    // Seeded random for the Daily: everyone gets the same seats, deals, quotes and tells on the same day.
+    function hashStr(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); } return h >>> 0; }
+    function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+    const seeded = (...parts) => mulberry32(hashStr(parts.join('|')));
+    const DAILY_EPOCH = Date.UTC(2026, 0, 1);
+    const dayKey = (dt = new Date()) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const dailyNumber = (key) => { const [y, m, d] = key.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - DAILY_EPOCH) / 86400000) + 1; };
     function deal(rng = Math.random) {
         const d = shuffle(DECK, rng);
         return { you: d[0], ai: d.slice(1, 1 + N_AI), centre: d.slice(1 + N_AI, IN_PLAY) };
@@ -57,53 +64,64 @@
             label: 'Market Maker', emoji: '🎩', color: '#7dd3fc',
             blurb: 'Tight two-wide markets, rarely bluffs, only trades with a clear edge.',
             spread: [2, 2], bluff: 0.12, bluffMag: [3, 5], qNoise: 0.8, edge: 1.5, tNoise: 1, trust: 0.5,
-            honest: ['"{q}. Two wide, as always."', 'Straightens tie. "{q}."', '"My market: {q}."', 'Doesn\'t look up. "{q}."'],
-            bluff: ['Pauses a beat too long. "{q}."', '"{q}." Avoids eye contact.', 'Taps the desk twice. "{q}."', 'Clears throat. "…{q}."'],
+            // [action shown on the avatar, words in the speech bubble]
+            honestLines: [['straightens tie', '"{q}. Two wide, as always."'], ['doesn\'t look up', '"My market: {q}."'], ['sips coffee', '"{q}."'], ['nods once', '"{q}. Standard."']],
+            bluffLines: [['pauses a beat too long', '"…{q}."'], ['avoids eye contact', '"{q}."'], ['taps the desk twice', '"{q}. Two wide."'], ['clears throat', '"Ahem. {q}."']],
         },
         shark: {
             label: 'Bluffer', emoji: '🦈', color: '#f472b6',
             blurb: 'Loud and aggressive. Bluffs often and big, trades on thin edges.',
             spread: [3, 5], bluff: 0.55, bluffMag: [5, 9], qNoise: 1.5, edge: 0.5, tNoise: 2, trust: 0.3,
-            honest: ['"{q}. Boring, I know."', 'Shrugs. "{q}. Take it or leave it."', '"{q}." Quiet for once.', 'Checks phone. "{q}."'],
-            bluff: ['Slams the desk. "{q}! Come and get it!"', 'Grins wide. "{q}. Easiest money all day."', '"{q}!" Way too loud.', 'Leans in. "{q}. You scared?"'],
+            honestLines: [['shrugs', '"{q}. Take it or leave it."'], ['checks phone', '"{q}. Boring, I know."'], ['yawns', '"{q}."'], ['leans back', '"{q}. Whatever."']],
+            bluffLines: [['slams the desk', '"{q}! Come and get it!"'], ['grins wide', '"{q}. Easiest money all day."'], ['laughs way too loud', '"{q}!"'], ['leans in close', '"{q}. You scared?"']],
         },
         rookie: {
             label: 'Rookie', emoji: '🐣', color: '#fde047',
             blurb: 'Nervous and noisy. Wide, messy quotes that leak their card. Believes what others quote.',
             spread: [5, 8], bluff: 0.15, bluffMag: [3, 5], qNoise: 3, edge: 2.5, tNoise: 3.5, trust: 0.85,
-            honest: ['"Uh… {q}? Is that okay?"', 'Checks notes. "{q}."', 'Sweating. "{q}, I think."', '"{q}… sorry, {q}."'],
-            bluff: ['Voice cracks. "{q}!"', 'Fidgets with pen. "{q}… final answer."', 'Laughs nervously. "{q}."', 'Won\'t stop blinking. "{q}."'],
+            honestLines: [['checks notes', '"{q}."'], ['sweating', '"{q}, I think."'], ['looks around', '"Uh… {q}? Is that okay?"'], ['counts on fingers', '"{q}… sorry, {q}."']],
+            bluffLines: [['voice cracks', '"{q}!"'], ['fidgets with pen', '"{q}… final answer."'], ['laughs nervously', '"{q}. Ha."'], ['won\'t stop blinking', '"{q}."']],
         },
         quant: {
             label: 'Quant', emoji: '🤖', color: '#86efac',
             blurb: 'Does the maths, reads the table, bluffs small and subtle.',
             spread: [3, 3], bluff: 0.25, bluffMag: [2, 4], qNoise: 0.4, edge: 1, tNoise: 0.6, trust: 0.7, readsTable: true,
-            honest: ['"Model says {q}."', 'Glances at laptop. "{q}."', '"{q}. Probability-weighted."', 'Types for a second. "{q}."'],
-            bluff: ['Closes laptop first. "{q}."', '"{q}." Didn\'t check the model.', 'Smiles slightly. "{q}."', '"{q}." Answers instantly.'],
+            honestLines: [['glances at laptop', '"Model says {q}."'], ['types for a second', '"{q}."'], ['adjusts glasses', '"{q}. Probability-weighted."'], ['checks a spreadsheet', '"{q}."']],
+            bluffLines: [['closes laptop first', '"{q}."'], ['answers instantly', '"{q}."'], ['smiles slightly', '"{q}. Trust the model."'], ['doesn\'t check the model', '"{q}."']],
         },
     };
+    // maxSpread: desk rule. You must make a real two-way market, so you can't hide behind a huge spread.
     const DIFFS = {
-        easy: { label: 'Easy', emoji: '🟢', desc: 'Mostly honest players, loud tells, sloppy trading.', qNoise: 1, spreadAdd: 0, bluff: 0.5, mag: 0.8, noise: 1.4, edge: 0.8, tell: 0.85, sharp: 0.6, learn: 0.2, xp: 1 },
-        medium: { label: 'Medium', emoji: '🟡', desc: 'Mixed styles. Tells are right about 70% of the time.', qNoise: 1.8, spreadAdd: 1, bluff: 1, mag: 1, noise: 1, edge: 1, tell: 0.7, sharp: 1, learn: 0.6, xp: 1.25 },
-        hard: { label: 'Hard', emoji: '🔴', desc: 'Strategic bluffers, sharp traders, tells barely help. They learn your bluffs.', qNoise: 2.6, spreadAdd: 2, bluff: 1.5, mag: 1.15, noise: 0.6, edge: 1.2, tell: 0.55, sharp: 1.25, learn: 0.9, xp: 1.5 },
+        easy: { label: 'Easy', emoji: '🟢', desc: 'Mostly honest players, loud tells, sloppy trading. Max spread 8.', maxSpread: 8, qNoise: 1, spreadAdd: 0, guard: 0, bluff: 0.5, mag: 0.8, noise: 1.4, edge: 0.8, tell: 0.85, sharp: 0.6, learn: 0.2, xp: 1 },
+        medium: { label: 'Medium', emoji: '🟡', desc: 'Mixed styles. Tells are right about 70% of the time. Max spread 6.', maxSpread: 6, qNoise: 1.8, spreadAdd: 1, guard: 1, bluff: 1, mag: 0.9, noise: 1, edge: 1, tell: 0.7, sharp: 1, learn: 0.6, xp: 1.25 },
+        hard: { label: 'Hard', emoji: '🔴', desc: 'Strategic bluffers, sharp traders, tells barely help. They learn your bluffs. Max spread 4.', maxSpread: 4, qNoise: 1.6, spreadAdd: 1, guard: 2, bluff: 1.35, mag: 0.75, noise: 0.6, edge: 1.3, tell: 0.55, sharp: 1.25, learn: 0.9, xp: 1.5 },
     };
+    // Endless: starts at Medium and gets sharper every 5 rounds (level), up past Hard.
+    function endlessDiff(level) {
+        const k = Math.min(1.4, level * 0.25), m = DIFFS.medium, h = DIFFS.hard, mix = (a, b) => a + (b - a) * k;
+        const o = {};
+        Object.keys(m).forEach((key) => { o[key] = typeof m[key] === 'number' ? mix(m[key], h[key]) : m[key]; });
+        return Object.assign(o, { label: `Endless L${level + 1}`, emoji: '♾️', desc: 'AIs learn how you play.', maxSpread: Math.max(3, 6 - level), spreadAdd: Math.round(o.spreadAdd), tell: Math.max(0.5, o.tell), xp: 1.25 + 0.1 * level });
+    }
 
     // An AI's quote. prevQuotes = quotes already on the board (the quant reads them).
-    function makeQuote(p, d, card, prevQuotes, rng = Math.random) {
+    // o (optional, Endless learning): bluffMult, magMult, trustOf(seat) → how much they believe that seat's quote.
+    function makeQuote(p, d, card, prevQuotes, rng = Math.random, o = {}) {
         const fair = fairValue(card);
         let est = fair;
         if (p.readsTable && prevQuotes.length) {
             const w = Math.min(0.95, p.trust * d.sharp) * 0.6;
-            est = softRead(card, prevQuotes.map((q) => ({ v: clampCard(impliedCard(q.mid)), w })));
+            est = softRead(card, prevQuotes.map((q) => ({ v: clampCard(impliedCard(q.mid)), w: w * (o.trustOf ? o.trustOf(q.seat) : 1) })));
         }
         est += gauss(rng) * p.qNoise * d.qNoise;
-        const bluff = rng() < Math.min(0.9, p.bluff * d.bluff);
+        const bluff = rng() < Math.min(0.9, p.bluff * d.bluff * (o.bluffMult || 1));
         let offset = 0;
         if (bluff) { // hide the card: high card quotes low, low card quotes high
             const dir = card >= 10 ? -1 : card <= 5 ? 1 : (rng() < 0.5 ? -1 : 1);
-            offset = dir * uni(p.bluffMag[0], p.bluffMag[1], rng) * d.mag;
+            offset = dir * uni(p.bluffMag[0], p.bluffMag[1], rng) * d.mag * (o.magMult || 1);
         }
-        const spread = p.spread[0] + Math.floor(rng() * (p.spread[1] - p.spread[0] + 1)) + d.spreadAdd;
+        // a bluffer widens a little to protect themselves from being picked off (d.guard)
+        const spread = p.spread[0] + Math.floor(rng() * (p.spread[1] - p.spread[0] + 1)) + Math.round(d.spreadAdd) + (bluff ? Math.round(d.guard || 0) : 0);
         const bid = Math.round(est + offset - spread / 2);
         const ask = bid + spread;
         return { bid, ask, mid: (bid + ask) / 2, spread, bluff, fair, offset: (bid + ask) / 2 - fair };
@@ -166,9 +184,26 @@
         ['trader', '📈', 'Made Trader', 'Reach the Trader rank.'],
         ['vet', '🎖️', 'Desk Veteran', 'Play 10 games.'],
         ['legend', '👑', 'Legend', 'Reach Legend rank.'],
+        ['bullseye', '🎯', 'Bullseye', 'Quote a mid exactly equal to the true total.'],
+        ['penny', '📏', 'Penny Wide', 'Make money with a spread of just 1.'],
+        ['fullhouse', '🎰', 'Full House', 'All four traders trade with you in one round.'],
+        ['arb3', '⚡', 'Arb Machine', 'Lock in 3 arbitrages in one game.'],
+        ['tamer', '🦈', 'Shark Tamer', 'Profit off the Bluffer on a round they bluffed.'],
+        ['mental', '🧠', 'Mental Math', 'Finish a game in profit without opening the Math desk.'],
+        ['ice', '🧊', 'Ice Cold', 'Finish a game in profit with the 20s clock.'],
+        ['flawless', '💯', 'Flawless', 'No losing rounds and +30 or more in one game.'],
+        ['sherlock', '🔍', 'Sherlock', 'Catch 25 bluffs in your career.'],
+        ['whale', '🐋', 'Whale', 'Reach +500 lifetime P&L.'],
+        ['regular', '📅', 'Regular', 'Play on 3 different days.'],
+        ['marathon', '♾️', 'Marathon', 'Survive 10 rounds in Endless.'],
+        ['institution', '🏛️', 'Institution', 'Survive 25 rounds in Endless.'],
+        ['daily', '📅', 'Daily Trader', 'Finish your first scored Daily challenge.'],
+        ['dailyGreen', '🌞', 'Good Morning', 'Finish a scored Daily in profit.'],
+        ['daily7', '🗓️', 'Week on the Desk', 'Reach a 7-day Daily streak.'],
+        ['adapt', '🧬', 'Outsmarted the Machine', 'Profit on an Endless round at level 3 or higher, after the AIs have studied you.'],
     ].map(([id, emoji, name, desc]) => ({ id, emoji, name, desc }));
 
-    const TG = { DECK, DECK_SUM, DECK_N, IN_PLAY, HIDDEN, FV_BASE, FV_SLOPE, NO_INFO, fairValue, impliedCard, clampCard, fairGivenKnown, softRead, shuffle, sample, gauss, deal, makeQuote, decideTrade, settle, bestArb, NAMES, PERSONAS, DIFFS, RANKS, rankIndex, BADGES };
+    const TG = { DECK, DECK_SUM, DECK_N, IN_PLAY, HIDDEN, FV_BASE, FV_SLOPE, NO_INFO, fairValue, impliedCard, clampCard, fairGivenKnown, softRead, shuffle, sample, gauss, deal, makeQuote, decideTrade, settle, bestArb, NAMES, PERSONAS, DIFFS, endlessDiff, seeded, dayKey, dailyNumber, RANKS, rankIndex, BADGES };
     if (typeof module !== 'undefined' && module.exports) module.exports = TG;
     if (typeof document === 'undefined') return;
 
@@ -196,7 +231,7 @@
 
     /* ---------- storage ---------- */
     const KEY = 'tradingGame.v2';
-    const DEFAULT = () => ({ games: 0, wins: 0, rounds: 0, totalPnl: 0, bestGame: null, worstGame: null, xp: 0, bestStreak: 0, arbs: 0, bluffsCaught: 0, badges: {}, history: [], settings: { diff: 'medium', timer: 0, sound: true, fast: false, name: '' } });
+    const DEFAULT = () => ({ games: 0, wins: 0, rounds: 0, totalPnl: 0, bestGame: null, worstGame: null, xp: 0, bestStreak: 0, arbs: 0, bluffsCaught: 0, badges: {}, history: [], settings: { mode: 'classic', diff: 'medium', timer: 0, sound: true, fast: false, name: '' }, days: [], endlessBest: null });
     function loadStore() {
         try {
             const s = JSON.parse(localStorage.getItem(KEY));
@@ -234,7 +269,23 @@
 
     /* ---------- game state ---------- */
     let S = { phase: 'start' };
-    const D = () => DIFFS[S.diff];
+    const D = () => S.d || DIFFS[S.diff];
+    const endless = () => S.mode === 'endless';
+    const daily = () => S.mode === 'daily';
+    const RNG = { seats: Math.random, deal: Math.random, quote: Math.random, trade: Math.random };
+    function dailyState() {
+        store.daily = store.daily && typeof store.daily === 'object' ? store.daily : { results: {}, streak: 0, best: null, lastScored: null };
+        store.daily.results = store.daily.results || {};
+        return store.daily;
+    }
+    function yesterdayKey(key) { const [y, m, d] = key.split('-').map(Number); return dayKey(new Date(y, m - 1, d - 1)); }
+    function liveStreak() { const ds = dailyState(), t = dayKey(); return ds.lastScored === t || ds.lastScored === yesterdayKey(t) ? ds.streak : 0; }
+    function shareText(key, rec) {
+        const sq = rec.rounds.map((x) => (x > 0 ? '🟩' : x < 0 ? '🟥' : '⬜')).join('');
+        return `📈 The Trading Game · Daily #${dailyNumber(key)}\n${signed(rec.pnl)} P&L ${sq}${liveStreak() > 1 ? ` · 🔥${liveStreak()}-day streak` : ''}`;
+    }
+    const level = () => Math.floor(Math.max(0, S.round - 1) / 5);
+    const BANKROLL = 100;
 
     function show(id) {
         ['startScreen', 'gameScreen', 'summaryScreen'].forEach((x) => { $(x).hidden = x !== id; });
@@ -247,6 +298,16 @@
         const st = store.settings;
         $('nameIn').value = st.name || '';
         document.querySelectorAll('#diffPick button').forEach((b) => b.classList.toggle('selected', b.dataset.diff === st.diff));
+        document.querySelectorAll('#modePick button').forEach((b) => b.classList.toggle('selected', b.dataset.mode === st.mode));
+        $('diffField').hidden = st.mode !== 'classic';
+        const today = dayKey(), done = dailyState().results[today];
+        $('modeDesc').innerHTML = st.mode === 'daily'
+            ? `<b>Daily #${dailyNumber(today)}</b>: everyone gets the same 5 deals, the same traders and the same quotes today (Medium). Your first run of the day is scored (quitting it counts as used); replays are practice.` +
+              (done ? ` <span class="pos">Done today: ${signed(done.pnl)} ${done.rounds.map((x) => (x > 0 ? '🟩' : x < 0 ? '🟥' : '⬜')).join('')}</span>` : ' <span class="warn">Not played yet today.</span>') +
+              ` <span class="muted">Streak 🔥${liveStreak()} · best ${dailyState().best == null ? '—' : signed(dailyState().best)}</span>`
+            : st.mode === 'endless'
+            ? `Start with a <b>${BANKROLL}</b> bankroll and play until you bust or cash out. The traders get sharper every 5 rounds and <b>study how you play</b>: your bluffs, your shading, your arbitrage hunting. They watch each other too.${store.endlessBest ? ` <span class="muted">Best run: ${store.endlessBest.rounds} rounds, ${signed(store.endlessBest.pnl)}.</span>` : ''}`
+            : `5 rounds. Score as much P&amp;L as you can.`;
         $('diffDesc').textContent = DIFFS[st.diff].desc;
         document.querySelectorAll('#timerPick button').forEach((b) => b.classList.toggle('selected', +b.dataset.t === st.timer));
         $('fastChk').checked = !!st.fast;
@@ -276,13 +337,21 @@
         st.name = $('nameIn').value.trim().slice(0, 16);
         save();
         RUN++;
-        const names = sample(NAMES, N_AI);              // no duplicate names
-        const kinds = shuffle(Object.keys(PERSONAS));     // one of each personality
+        const key = dayKey();
+        RNG.seats = st.mode === 'daily' ? seeded('daily', key, 'seats') : Math.random;
+        const names = sample(NAMES, N_AI, RNG.seats);              // no duplicate names
+        const kinds = shuffle(Object.keys(PERSONAS), RNG.seats);   // one of each personality
         S = {
-            phase: 'deal', diff: st.diff, timer: st.timer, name: st.name || 'You', round: 0,
-            seats: names.map((n, i) => ({ name: n, kind: kinds[i], p: PERSONAS[kinds[i]], hist: [] })),
+            phase: 'deal', mode: st.mode, diff: st.mode === 'daily' ? 'medium' : st.diff, dayKey: key, dailyScored: st.mode === 'daily' && !dailyState().results[key] && dailyState().attempted !== key, timer: st.timer, name: st.name || 'You', round: 0,
+            seats: names.map((n, i) => ({ name: n, kind: kinds[i], p: PERSONAS[kinds[i]], hist: [], pnl: 0, bluffMult: 1 })),
             rounds: [], cum: [0], gamePnl: 0, gameXp: 0, newBadges: [], streak: 0, bestStreakGame: 0, minPnl: 0, yourBluffs: 0,
+            hintUsed: false, arbCount: 0, brain: { offs: [], crossTakes: 0 },
         };
+        if (S.dailyScored) { dailyState().attempted = key; save(); } // one scored try per day: quitting forfeits it
+        const today = new Date().toDateString();
+        store.days = Array.isArray(store.days) ? store.days : [];
+        if (!store.days.includes(today)) { store.days.push(today); if (store.days.length > 10) store.days.shift(); save(); }
+        if (store.days.length >= 3) award('regular');
         play('click');
         buildTable();
         show('gameScreen');
@@ -293,7 +362,7 @@
         $('seats').innerHTML = S.seats.map((s, i) => `
             <div class="seat" id="seat${i}" style="grid-area:s${i};--pc:${s.p.color}">
               <div class="seat-head">
-                <div class="avatar" title="${esc(s.p.blurb)}">${s.p.emoji}</div>
+                <div class="avatar-wrap"><div class="avatar" title="${esc(s.p.blurb)}">${s.p.emoji}</div><div class="act" id="act${i}"></div></div>
                 <div class="who"><div class="sname">${esc(s.name)}</div><div class="stag">${esc(s.p.label)}</div></div>
                 <button class="callbtn" id="call${i}" data-i="${i}" title="Call ${esc(s.name)} a bluffer (key ${i + 1})" aria-pressed="false">🕵️<kbd>${i + 1}</kbd></button>
               </div>
@@ -305,7 +374,9 @@
             </div>`).join('');
         document.querySelectorAll('.callbtn').forEach((b) => { b.onclick = () => toggleCall(+b.dataset.i); });
         $('meName').textContent = S.name;
-        $('diffTag').textContent = `${D().emoji} ${D().label}`;
+        $('quitBtn').textContent = endless() ? '💼 Cash out' : '✖ Quit';
+        $('intelTitle').textContent = endless() ? '🧬 What the table knows about you' : '🧬 Table read on you';
+        renderIntel();
         renderChart($('pnlChart'), S.cum);
     }
 
@@ -324,8 +395,12 @@
         const id = RUN;
         S.round++;
         S.phase = 'deal';
-        const dl = deal();
-        S.deal = dl; S.quotes = []; S.order = shuffle([0, 1, 2, 3]); S.calls = new Set(); S.you = null; S.fills = []; S.hintShown = 0;
+        S.d = endless() ? endlessDiff(level()) : DIFFS[S.diff];
+        ['deal', 'quote', 'trade'].forEach((k) => { RNG[k] = daily() ? seeded('daily', S.dayKey, S.round, k) : Math.random; });
+        if (endless() && S.round > 1 && (S.round - 1) % 5 === 0) toast(`<span class="te">📈</span><div><b>Level ${level() + 1}: the floor gets sharper</b><div class="small">Bluffs bigger, tells less reliable, max spread ${D().maxSpread}.</div></div>`, 'rank');
+        $('diffTag').textContent = `${D().emoji} ${D().label}`;
+        const dl = deal(RNG.deal);
+        S.deal = dl; S.quotes = []; S.order = shuffle([0, 1, 2, 3], RNG.deal); S.calls = new Set(); S.you = null; S.fills = []; S.hintShown = 0;
         S.fair = fairValue(dl.you);
         $('debrief').hidden = true; $('nextBtn').hidden = true;
         $('blotter').innerHTML = '<li class="muted">No trades yet this round.</li>';
@@ -335,6 +410,7 @@
             $('aicard' + i).firstElementChild.style.animationDelay = `${i * 110 * speed()}ms`;
             $('bubble' + i).innerHTML = '<span class="muted">waiting…</span>';
             $('bubble' + i).className = 'bubble';
+            $('act' + i).className = 'act'; $('act' + i).textContent = '';
             $('stamp' + i).className = 'stamp'; $('stamp' + i).textContent = '';
             $('seat' + i).classList.remove('active', 'filled-buy', 'filled-sell', 'is-bluff', 'is-straight');
             $('call' + i).classList.remove('on', 'right', 'wrong'); $('call' + i).setAttribute('aria-pressed', 'false');
@@ -348,7 +424,7 @@
         $('deskMsg').innerHTML = '';
         setBoard(); setTicker();
         renderMath();
-        banner(`Round ${S.round} of ${ROUNDS} · Dealing…`);
+        banner(`${roundLabel()} · Dealing…`);
         play('click', 0.25);
         await wait(900, id);
         flip($('myCard'));
@@ -361,14 +437,14 @@
             $('seat' + i).classList.add('active');
             $('bubble' + i).innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
             await wait(550 + Math.random() * 350, id);
-            const q = makeQuote(seat.p, D(), dl.ai[i], S.quotes.filter(Boolean));
+            const q = makeQuote(seat.p, D(), dl.ai[i], S.quotes.filter(Boolean), RNG.quote, quoteOpts(i));
             q.seat = i;
-            const tellTrue = Math.random() < D().tell;
-            const lines = (q.bluff === tellTrue) ? seat.p.bluff : seat.p.honest;
-            q.tell = lines[Math.floor(Math.random() * lines.length)];
+            const tellTrue = RNG.quote() < D().tell;
+            const lines = (q.bluff === tellTrue) ? seat.p.bluffLines : seat.p.honestLines;
+            [q.act, q.say] = lines[Math.floor(RNG.quote() * lines.length)];
             q.tellTrue = tellTrue;
             S.quotes[i] = q;
-            $('bubble' + i).innerHTML = esc(q.tell).replace(/\{q\}/g, `<b class="q">${qTxt(q)}</b>`);
+            showTell(i);
             $('bubble' + i).classList.add('said');
             $('seat' + i).classList.remove('active');
             beep(880, 0.05, 'square', 0.025);
@@ -379,22 +455,82 @@
         startQuotePhase();
     }
 
+    function roundLabel() { return daily() ? `Daily #${dailyNumber(S.dayKey)} · Round ${S.round} of ${ROUNDS}${S.dailyScored ? '' : ' · practice'}` : endless() ? `Round ${S.round} · Level ${level() + 1}` : `Round ${S.round} of ${ROUNDS}`; }
+    function showTell(i) {
+        const q = S.quotes[i];
+        $('act' + i).textContent = q.act;
+        $('act' + i).className = 'act show';
+        $('bubble' + i).innerHTML = esc(q.say).replace(/\{q\}/g, `<b class="q">${qTxt(q)}</b>`);
+    }
+    const tellText = (q) => `*${q.act}* ${q.say.replace(/\{q\}/g, qTxt(q))}`;
+
+    /* ---------- Endless: what the table has learned ---------- */
+    // How much the table believes seat j's quotes, from the bluffs it has seen at showdowns.
+    function trustOf(j) {
+        if (!endless() || j == null) return 1;
+        const h = S.seats[j].hist, b = h.filter((x) => x.bluff).length;
+        return 1 - 0.85 * (b + 0.5) / (h.length + 2);
+    }
+    // What they've learned about YOU: your average shading vs your fair value, and how unpredictable it is.
+    function youModel() {
+        const o = S.brain.offs, n = o.length;
+        if (!endless()) return { bias: 0, trust: Math.max(0.05, 1 - D().learn * (S.yourBluffs / Math.max(1, S.round - 1))), n };
+        if (n < 2) return { bias: 0, trust: 1, n };
+        const mean = o.reduce((a, b) => a + b, 0) / n;
+        const sd = Math.sqrt(o.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
+        return { bias: mean, sd, trust: Math.max(0.1, 1 / (1 + sd * sd / 9)), n };
+    }
+    const crossRate = () => S.brain.crossTakes / Math.max(1, S.round - 1);
+    function quoteOpts(i) {
+        if (!endless()) return {};
+        const damp = 1 - Math.min(0.5, crossRate() * 0.35); // you keep picking off crossed quotes → they bluff smaller
+        return { bluffMult: S.seats[i].bluffMult * damp, magMult: damp, trustOf };
+    }
+    function learnAfterRound(st) {
+        if (S.you) S.brain.offs.push(S.you.mid - S.fair);
+        S.brain.crossTakes += S.fills.filter((f) => f.why === 'firm').length;
+        S.seats.forEach((s, i) => {
+            const theirPnl = -st.rows.filter((r) => r.seat === i).reduce((a, r) => a + r.pnl, 0);
+            s.pnl += theirPnl;
+            const q = S.quotes[i];
+            if (endless() && q.bluff && st.rows.some((r) => r.seat === i)) s.bluffMult = Math.max(0.3, Math.min(2, s.bluffMult * (theirPnl > 0 ? 1.15 : 0.8)));
+        });
+    }
+    function renderIntel() {
+        const m = youModel();
+        let html = '';
+        if (!endless()) {
+            html = `<div class="intel-row"><span>Trust in your quotes</span><b>${Math.round(m.trust * 100)}%</b></div><div class="muted small">Every bluff you make teaches the table to believe you less (faster on Hard). Endless mode has a full learning table.</div>`;
+        } else {
+            const cr = crossRate();
+            html += `<div class="intel-row"><span>Trust in your quotes</span><b>${Math.round(m.trust * 100)}%</b></div>`;
+            html += m.n >= 2 ? `<div class="intel-row"><span>Your shading they correct for</span><b>${signed(m.bias, 1)}</b></div><div class="intel-row"><span>Your unpredictability</span><b>±${num(m.sd, 1)}</b></div>` : '<div class="muted small">Still studying you: they need two showdowns.</div>';
+            html += `<div class="intel-row"><span>Crossed quotes you picked off</span><b>${S.brain.crossTakes}</b></div>`;
+            if (cr > 0.4) html += `<div class="muted small">⚠ They've noticed you hunting crosses, so their bluffs are ${Math.round(Math.min(0.5, cr * 0.35) * 100)}% smaller.</div>`;
+            html += '<div class="intel-seats">' + S.seats.map((s, i) => `<div><span>${s.p.emoji} ${esc(s.name)}</span><span class="small">table trust ${Math.round(trustOf(i) * 100)}% · bluff appetite ×${num(s.bluffMult, 2)}</span></div>`).join('') + '</div>';
+            html += '<div class="muted small">Tip: if you always shade the same way, they just subtract it. Mix it up.</div>';
+        }
+        $('intelBody').innerHTML = html;
+    }
+
     function hudHTML() {
-        const dots = Array.from({ length: ROUNDS }, (_, k) => {
-            const r = S.rounds[k];
+        const from = Math.max(0, endless() ? S.round - 5 : 0), len = endless() ? Math.min(5, S.round) : ROUNDS;
+        const dots = Array.from({ length: len }, (_, j) => {
+            const k = from + j, r = S.rounds[k];
             return `<i class="rdot ${r ? pnlCls(r.pnl) : k === S.round - 1 ? 'cur' : ''}" title="Round ${k + 1}${r ? ': ' + signed(r.pnl) : ''}"></i>`;
         }).join('');
-        return `<span class="hud-round">Round <b>${S.round}</b>/${ROUNDS} ${dots}</span>` +
+        return `<span class="hud-round">${endless() ? `Round <b>${S.round}</b> · L${level() + 1}` : `Round <b>${S.round}</b>/${ROUNDS}`} ${dots}</span>` +
+            (endless() ? `<span>Bankroll <b class="${BANKROLL + S.gamePnl > 30 ? '' : 'neg'}">${BANKROLL + S.gamePnl}</b></span>` : '') +
             `<span>P&amp;L <b class="${pnlCls(S.gamePnl)}">${signed(S.gamePnl)}</b></span>` +
             `<span>XP <b>+${S.gameXp}</b></span>` +
             (S.streak >= 2 ? `<span class="streak">🔥 ${S.streak}</span>` : '');
     }
 
     function renderHist(i) {
-        const h = S.seats[i].hist;
-        const bl = h.filter((x) => x.bluff).length;
+        const all = S.seats[i].hist, h = all.slice(-8);
+        const bl = all.filter((x) => x.bluff).length;
         $('hist' + i).innerHTML = h.map((x) => `<i class="hd ${x.bluff ? 'b' : 's'}" title="R${x.round}: card ${cardTxt(x.card)}, quoted ${x.q} (fair ${num(x.fair)}) → ${x.bluff ? 'BLUFF' : 'straight'}"></i>`).join('') +
-            (h.length ? `<span class="hist-txt">bluffed ${bl}/${h.length}</span>` : '<span class="hist-txt muted">no history</span>');
+            (all.length ? `<span class="hist-txt">bluffed ${bl}/${all.length} · <span class="${pnlCls(S.seats[i].pnl)}">${signed(S.seats[i].pnl)}</span></span>` : '<span class="hist-txt muted">no history</span>');
     }
 
     function toggleCall(i) {
@@ -420,9 +556,10 @@
         const a = S.quotes.filter(Boolean).length === N_AI ? bestArb(S.quotes) : null;
         $('boardNote').innerHTML = a ? `⚡ Board is crossed: ${esc(S.seats[a.seller].name)} sells @${a.buyAt}, ${esc(S.seats[a.buyer].name)} buys @${a.sellAt}` : '';
     }
+    let tickerItems = [];
     function setTicker(items) {
         if (!items) {
-            items = [`<span class="tk">ROUND ${S.round}/${ROUNDS}</span>`].concat(S.seats.map((s, i) => {
+            items = [`<span class="tk">${roundLabel().toUpperCase()}</span>`].concat(S.seats.map((s, i) => {
                 const q = S.quotes[i];
                 if (!q) return `<span class="tk"><b>${esc(s.name.toUpperCase())}</b> --</span>`;
                 const up = q.mid > NO_INFO;
@@ -431,9 +568,19 @@
             if (S.you) items.push(`<span class="tk me"><b>${esc(S.name.toUpperCase())}</b> ${qTxt(S.you)}</span>`);
             if (S.T != null && S.phase !== 'aiquotes' && S.phase !== 'quote') items.push(`<span class="tk">Σ SETTLE ${S.T}</span>`);
         }
-        const html = items.join('<span class="sep">◆</span>') + '<span class="sep">◆</span>';
-        $('ticker').innerHTML = `<div class="ticker-move">${html}${html}</div>`;
+        tickerItems = items;
+        // Repeat the items until one copy is wider than the screen, then show two copies and slide by one
+        // copy: the tape is always full edge to edge and loops seamlessly.
+        const unit = items.join('<span class="sep">◆</span>') + '<span class="sep">◆</span>';
+        const el = $('ticker');
+        el.innerHTML = `<div class="ticker-move"><span class="half">${unit}</span></div>`;
+        const w = el.querySelector('.half').getBoundingClientRect().width || 400;
+        const reps = Math.max(1, Math.ceil((window.innerWidth + 40) / w));
+        const block = unit.repeat(reps);
+        el.innerHTML = `<div class="ticker-move" style="animation-duration:${Math.round(w * reps / 55)}s"><span class="half">${block}</span><span class="half">${block}</span></div>`;
     }
+    let tickerResize = null;
+    window.addEventListener('resize', () => { clearTimeout(tickerResize); tickerResize = setTimeout(() => { if (tickerItems.length) setTicker(tickerItems); }, 250); });
 
     /* ---------- your quote ---------- */
     function startQuotePhase() {
@@ -443,7 +590,10 @@
         lockDesk(false);
         updateSpread();
         banner(`Your turn: quote a two-way price · <span class="muted">Enter to send</span>`, 'go');
-        $('deskMsg').innerHTML = `Pre-filled with the no-info market ${base - 1}–${base + 1}. Adjust it with your card and your reads. <span class="muted">↑/↓ move it · ←/→ spread · 1–4 call bluffs · H math desk</span>`;
+        const a = bestArb(S.quotes);
+        $('deskMsg').innerHTML = `Pre-filled with the no-info market ${base - 1}–${base + 1}. Max spread <b>${D().maxSpread}</b>.` +
+            (a ? ` <span class="pos">⚡ Crossed board: a bid of ${a.buyAt}+ buys from ${esc(S.seats[a.seller].name)}, an ask of ${a.sellAt} or less sells to ${esc(S.seats[a.buyer].name)}.</span>` : '') +
+            ` <span class="muted">↑/↓ move it · ←/→ spread · 1–4 call bluffs · H math desk</span>`;
         startTimer();
     }
     function lockDesk(lock) {
@@ -461,6 +611,7 @@
         if (!q) return { error: 'Enter both a bid and an ask.' };
         if (q.bid >= q.ask) return { error: 'Your bid must be below your ask (you buy low, sell high).' };
         if (q.bid < -40 || q.ask > 200) return { error: 'Keep it realistic: the total is always between 33 and 113.' };
+        if (q.ask - q.bid > D().maxSpread) return { error: `Desk rule: you're the trader being tested, so your spread can be at most ${D().maxSpread}. Make a real market, don't hide behind a wide one.` };
         return { quote: Object.assign(q, { mid: (q.bid + q.ask) / 2 }) };
     }
     function updateSpread() {
@@ -470,7 +621,7 @@
         const vsFair = mid - S.fair;
         let tag = '';
         if (sp <= 0) tag = '<span class="neg">bid ≥ ask!</span>';
-        else if (sp > 8) tag = '<span class="warn">wide: most traders will pass</span>';
+        else if (sp > D().maxSpread) tag = `<span class="neg">over the max spread of ${D().maxSpread}</span>`;
         else if (sp <= 4) tag = '<span class="pos">tight</span>';
         $('spreadInfo').innerHTML = `<div>spread <b>${sp}</b> · mid <b>${num(mid)}</b></div><div class="small">${tag}${S.hintShown >= 5 ? ` <span class="muted">· ${signed(vsFair, 1)} vs fair</span>` : ''}</div>`;
         if (S.phase === 'quote') setBoard();
@@ -530,20 +681,20 @@
             await wait(1100, id);
         } else {
             banner('Traders are deciding whether to hit you…');
-            const yourTrust = 1 - D().learn * (S.yourBluffs / Math.max(1, S.round - 1));
-            S.yourTrust = Math.max(0.05, yourTrust);
+            const m = youModel();
+            S.yourTrust = m.trust;
             $('blotter').innerHTML = '';
             for (const i of S.order) {
                 const seat = S.seats[i], q = S.quotes[i], w = Math.min(0.95, seat.p.trust * D().sharp);
-                const reads = S.seats.map((_, j) => j).filter((j) => j !== i).map((j) => ({ v: clampCard(impliedCard(S.quotes[j].mid)), w: w * 0.6 }));
-                reads.push({ v: clampCard(impliedCard(S.you.mid)), w: w * S.yourTrust });
+                const reads = S.seats.map((_, j) => j).filter((j) => j !== i).map((j) => ({ v: clampCard(impliedCard(S.quotes[j].mid)), w: w * 0.6 * trustOf(j) }));
+                reads.push({ v: clampCard(impliedCard(S.you.mid - m.bias)), w: w * m.trust }); // they correct for your usual shading
                 $('seat' + i).classList.add('active');
                 $('bubble' + i).innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
                 await wait(420 + Math.random() * 250, id);
-                const dec = decideTrade(seat.p, D(), S.deal.ai[i], q, S.you, reads);
+                const dec = decideTrade(seat.p, D(), S.deal.ai[i], q, S.you, reads, RNG.trade);
                 dec.seat = i; S.quotes[i].decision = dec;
                 $('seat' + i).classList.remove('active');
-                $('bubble' + i).innerHTML = esc(q.tell).replace(/\{q\}/g, `<b class="q">${qTxt(q)}</b>`);
+                showTell(i);
                 const st = $('stamp' + i);
                 if (dec.side) {
                     S.fills.push({ seat: i, side: dec.side, price: dec.price, why: dec.why });
@@ -699,6 +850,22 @@
         if (S.fills.length >= 2 && st.position === 0) award('flat');
         if (bluffers.length && correctCalls === bluffers.length && !wrongCalls) award('lie');
         if (S.streak >= 3) award('streak3');
+        if (arb) S.arbCount++;
+        if (S.arbCount >= 3) award('arb3');
+        if (S.you && S.you.mid === T) award('bullseye');
+        if (S.you && S.you.ask - S.you.bid === 1 && st.total > 0) award('penny');
+        if (S.fills.length === N_AI) award('fullhouse');
+        const sharkSeat = S.seats.findIndex((x) => x.kind === 'shark');
+        if (S.quotes[sharkSeat].bluff && st.rows.filter((r) => r.seat === sharkSeat).reduce((a, r) => a + r.pnl, 0) > 0) award('tamer');
+        if (store.bluffsCaught >= 25) award('sherlock');
+        if (store.totalPnl + S.gamePnl >= 500) award('whale');
+        if (endless()) {
+            if (S.round >= 10) award('marathon');
+            if (S.round >= 25) award('institution');
+            if (level() >= 2 && st.total > 0) award('adapt');
+        }
+        learnAfterRound(st);
+        renderIntel();
         addXp(xp);
         save();
         rec.badges = S.newBadges.slice(before);
@@ -718,10 +885,10 @@
         const arbLine = st.pairs ? `<div class="arbline">${st.locked > 0 ? '⚡' : '•'} ${st.pairs} matched buy/sell pair${st.pairs > 1 ? 's' : ''}: <b class="${pnlCls(st.locked)}">${signed(st.locked)}</b> locked in no matter the total${st.pairs < st.rows.length ? ` · open position ${st.position > 0 ? '+' : ''}${st.position} made <b class="${pnlCls(st.open)}">${signed(st.open)}</b>` : ''}</div>` : '';
         const title = rec.froze ? '⏰ Sat out' : st.rows.length === 0 ? '😶 No fills' : st.total > 0 ? '💚 Profit' : st.total < 0 ? '🔻 Loss' : '➖ Flat';
         $('pnlBody').innerHTML = `
-            <div class="pnl-title">${title} · Round ${rec.round}/${ROUNDS}</div>
+            <div class="pnl-title">${title} · ${endless() ? `Round ${rec.round} · Bankroll ${BANKROLL + S.gamePnl}` : `Round ${rec.round}/${ROUNDS}`}</div>
             <div class="pnl-big ${pnlCls(st.total)}" id="pnlBig">${signed(0)}</div>
             <div class="muted">True total <b>${rec.T}</b> · P&amp;L per lot = position × (true total − price)</div>
-            ${rows ? `<table class="breakdown"><tbody>${rows}</tbody><tfoot><tr><td>Round P&amp;L</td><td></td><td class="${pnlCls(st.total)}">${signed(st.total)}</td></tr></tfoot></table>` : `<p class="muted">${rec.froze ? 'The clock ran out before you had a valid quote.' : (rec.you && rec.you.ask - rec.you.bid > 8 ? 'Your spread was wide, so nobody found it worth trading.' : 'Nobody thought your price was worth hitting.')}</p>`}
+            ${rows ? `<table class="breakdown"><tbody>${rows}</tbody><tfoot><tr><td>Round P&amp;L</td><td></td><td class="${pnlCls(st.total)}">${signed(st.total)}</td></tr></tfoot></table>` : `<p class="muted">${rec.froze ? 'The clock ran out before you had a valid quote.' : 'Nobody thought your price was worth hitting, and no quote crossed yours.'}</p>`}
             ${arbLine}
             <div class="xp-lines">${rec.xpParts.map(([l, v]) => `<span>${esc(l)} <b>+${v}</b></span>`).join('')}${D().xp !== 1 ? `<span>${D().label} ×${D().xp}</span>` : ''}<span class="xp-total">= <b>+${rec.xp} XP</b></span></div>
             ${rec.badges.length ? `<div class="pnl-badges">${rec.badges.map((id) => { const b = BADGES.find((x) => x.id === id); return `<span class="badge-pill">${b.emoji} ${esc(b.name)}</span>`; }).join('')}</div>` : ''}
@@ -739,14 +906,16 @@
         S.phase = 'debrief';
         $('debrief').hidden = false;
         $('nextBtn').hidden = false;
-        $('nextBtn').innerHTML = S.round < ROUNDS ? `Next round ▶ <kbd>Enter</kbd>` : `🏁 Game summary <kbd>Enter</kbd>`;
-        banner(S.round < ROUNDS ? 'Read the debrief, then deal the next round.' : 'Last round done. See your summary.');
+        const more = endless() ? BANKROLL + S.gamePnl > 0 : S.round < ROUNDS;
+        $('nextBtn').innerHTML = more ? `Next round ▶ <kbd>Enter</kbd>` : `🏁 ${endless() ? 'Busted! See your run' : 'Game summary'} <kbd>Enter</kbd>`;
+        banner(more ? 'Read the debrief, then deal the next round.' : endless() ? '💥 Bankroll gone. The desk is closing your account.' : 'Last round done. See your summary.', more ? '' : 'bad');
         $('debrief').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
     function continueGame() {
         if (S.phase !== 'debrief') return;
         play('click');
-        if (S.round < ROUNDS) guard(nextRound()); else showSummary();
+        const more = endless() ? BANKROLL + S.gamePnl > 0 : S.round < ROUNDS;
+        if (more) guard(nextRound()); else showSummary();
     }
 
     function buildDebrief(rec) {
@@ -760,7 +929,7 @@
             if (Math.abs(off) <= 1.5) you += `<span class="warn">Too honest:</span> a sharp trader flips your mid: (${num(rec.you.mid)} − 56.9) × 16 ÷ 9 ≈ <b>${num(imp)}</b>, close to your real ${cardTxt(c)}.`;
             else if (rec.youBluffed) you += `That's a <b>bluff</b>: your quote told the table your card was about ${num(clampCard(imp))}. ${rec.pnl > 0 ? 'It paid off.' : 'It didn\'t pay this time.'}`;
             else you += 'Shaded a little off fair: mild disguise.';
-            if (S.yourTrust < 0.9) you += ` <span class="muted">The table trusts your quotes ${Math.round(S.yourTrust * 100)}% now because you've bluffed before.</span>`;
+            if (S.yourTrust < 0.9) you += ` <span class="muted">The table trusts your quotes ${Math.round(S.yourTrust * 100)}% now${endless() ? ' (they track how unpredictable your shading is)' : ' because you\'ve bluffed before'}.</span>`;
         }
         const rows = S.order.map((i) => {
             const q = S.quotes[i], card = S.deal.ai[i], imp = impliedCard(q.mid), called = S.calls.has(i);
@@ -772,7 +941,7 @@
             const s = S.seats[i], q = S.quotes[i], card = S.deal.ai[i], imp = impliedCard(q.mid);
             const prior = s.hist.slice(0, -1), pb = prior.filter((h) => h.bluff).length;
             let t = `<b>${name(i)}</b>: quote implied a card ≈ ${num(imp)}; held <b>${cardTxt(card)}</b>. `;
-            if (q.bluff) t += q.tellTrue ? `The tell (“${esc(q.tell.replace(/\{q\}/g, qTxt(q)))}”) gave it away. ` : 'The tell was a decoy: it sounded honest. ';
+            if (q.bluff) t += q.tellTrue ? `The tell (${esc(tellText(q))}) gave it away. ` : 'The tell was a decoy: it sounded honest. ';
             else t += q.tellTrue ? 'Tell matched: a straight quote. ' : 'The tell sounded shifty, but the quote was straight. ';
             if (prior.length) t += `History: bluffed ${pb}/${prior.length} before. `;
             if (q.decision) t += q.decision.side ? (q.decision.why === 'firm' ? 'Your quote crossed theirs, so you traded at their posted price.' : `They ${q.decision.side === 'buy' ? 'sold to' : 'bought from'} you because they guessed the total ≈ ${num(q.decision.est)}.`) : `Passed (guessed ≈ ${num(q.decision.est)}).`;
@@ -807,30 +976,60 @@
         store.totalPnl += pnl;
         if (store.bestGame == null || pnl > store.bestGame) store.bestGame = pnl;
         if (store.worstGame == null || pnl < store.worstGame) store.worstGame = pnl;
-        store.history.push({ t: Date.now(), pnl, diff: S.diff, xp: S.gameXp });
+        let dailyBox = '';
+        if (daily()) {
+            const ds = dailyState(), key = S.dayKey;
+            if (S.dailyScored && !ds.results[key]) {
+                ds.results[key] = { pnl, rounds: S.rounds.map((x) => x.pnl) };
+                ds.streak = ds.lastScored === yesterdayKey(key) ? ds.streak + 1 : 1;
+                ds.lastScored = key;
+                if (ds.best == null || pnl > ds.best) ds.best = pnl;
+                const keys = Object.keys(ds.results).sort();
+                if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((k) => delete ds.results[k]);
+                award('daily');
+                if (pnl > 0) award('dailyGreen');
+                if (ds.streak >= 7) award('daily7');
+            }
+            const res = ds.results[key];
+            const recent = Object.keys(ds.results).sort().slice(-14).map((k) => { const v = ds.results[k].pnl; return `<span class="dday ${pnlCls(v)}" title="Daily #${dailyNumber(k)} · ${signed(v)}">${v > 0 ? '🟩' : v < 0 ? '🟥' : '⬜'}</span>`; }).join('');
+            dailyBox = `<div class="daily-box">
+                <div><b>📅 Daily #${dailyNumber(key)}</b> ${S.dailyScored ? '· scored' : `· practice replay (your scored run: ${signed(res.pnl)})`}</div>
+                <pre class="share" id="shareTxt">${esc(shareText(key, res))}</pre>
+                <div class="daily-row"><button class="small" id="copyBtn">📋 Copy result</button><span class="muted small">Streak 🔥${liveStreak()} · best ${signed(ds.best)} · new deal at midnight</span></div>
+                <div class="dhist">${recent}</div></div>`;
+        }
+        store.history.push({ t: Date.now(), pnl, diff: endless() ? 'endless' : daily() ? 'daily' : S.diff, xp: S.gameXp, rounds: S.rounds.length });
+        if (endless()) {
+            const b = store.endlessBest;
+            if (!b || S.rounds.length > b.rounds || (S.rounds.length === b.rounds && pnl > b.pnl)) store.endlessBest = { rounds: S.rounds.length, pnl };
+        }
+        if (pnl > 0 && !S.hintUsed) award('mental');
+        if (pnl > 0 && S.timer === 20) award('ice');
+        if (pnl >= 30 && S.rounds.every((x) => x.pnl >= 0)) award('flawless');
         if (store.history.length > 40) store.history = store.history.slice(-40);
-        if (S.rounds.every((r) => r.pnl > 0)) award('sweep');
+        if (!endless() && S.rounds.length === ROUNDS && S.rounds.every((r) => r.pnl > 0)) award('sweep');
         if (pnl >= 60) award('big');
         if (S.diff === 'hard' && pnl > 0) award('hard');
         if (S.minPnl <= -15 && pnl > 0) award('comeback');
         if (store.games >= 10) award('vet');
         save();
         const r = RANKS[rankIndex(store.xp)];
-        const grade = pnl >= 60 ? ['S', 'Legendary desk'] : pnl >= 30 ? ['A', 'Strong trading'] : pnl > 0 ? ['B', 'In the green'] : pnl === 0 ? ['C', 'Flat'] : pnl > -20 ? ['D', 'Small loss'] : ['F', 'Blown up'];
+        const grade = endless() ? (BANKROLL + pnl <= 0 ? ['💥', `Busted after ${S.rounds.length} rounds`] : ['💼', `Cashed out after ${S.rounds.length} rounds`]) : pnl >= 60 ? ['S', 'Legendary desk'] : pnl >= 30 ? ['A', 'Strong trading'] : pnl > 0 ? ['B', 'In the green'] : pnl === 0 ? ['C', 'Flat'] : pnl > -20 ? ['D', 'Small loss'] : ['F', 'Blown up'];
         const rows = S.rounds.map((x) => `<tr><td>${x.round}</td><td>${cardTxt(x.card)}</td><td>${x.you ? qTxt(x.you) : '—'}</td><td>${x.T}</td><td>${x.st.rows.length}</td><td class="${pnlCls(x.pnl)}">${signed(x.pnl)}</td><td>+${x.xp}</td></tr>`).join('');
-        const dossier = S.seats.map((s) => { const bl = s.hist.filter((h) => h.bluff).length; return `<div class="dos"><span class="avatar sm">${s.p.emoji}</span><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.p.label)}</span><div class="small">bluffed ${bl}/${s.hist.length} · avg miss vs fair ${num(s.hist.reduce((a, h) => a + Math.abs(h.offset), 0) / s.hist.length)}</div></div></div>`; }).join('');
+        const dossier = S.seats.map((s) => { const bl = s.hist.filter((h) => h.bluff).length; return `<div class="dos"><span class="avatar sm">${s.p.emoji}</span><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.p.label)}</span><div class="small">bluffed ${bl}/${s.hist.length} · avg miss vs fair ${s.hist.length ? num(s.hist.reduce((a, h) => a + Math.abs(h.offset), 0) / s.hist.length) : '—'} · their P&amp;L vs you <span class="${pnlCls(s.pnl)}">${signed(s.pnl)}</span></div></div></div>`; }).join('');
         const badges = S.newBadges.map((id) => { const b = BADGES.find((x) => x.id === id); return `<span class="badge-pill">${b.emoji} ${esc(b.name)}</span>`; }).join('') || '<span class="muted">No new badges this game.</span>';
         $('summaryScreen').innerHTML = `
           <div class="panel summary">
             <div class="sum-head">
-              <div class="grade g${grade[0]}">${grade[0]}</div>
-              <div><div class="muted">Game over · ${d.emoji} ${d.label}</div><div class="sum-pnl ${pnlCls(pnl)}">${signed(pnl)}</div><div>${grade[1]}${S.bestStreakGame >= 2 ? ` · best streak 🔥${S.bestStreakGame}` : ''}</div></div>
+              <div class="grade g${grade[0].length === 1 ? grade[0] : 'E'}">${grade[0]}</div>
+              <div><div class="muted">${daily() ? `Daily #${dailyNumber(S.dayKey)}${S.dailyScored ? '' : ' · practice'}` : endless() ? `Endless run · reached level ${level() + 1}` : `Game over · ${d.emoji} ${d.label}`}</div><div class="sum-pnl ${pnlCls(pnl)}">${signed(pnl)}</div><div>${grade[1]}${S.bestStreakGame >= 2 ? ` · best streak 🔥${S.bestStreakGame}` : ''}</div></div>
               <div class="sum-rank"><div class="rank-emoji">${r.emoji}</div><div><div class="rank-name">${esc(r.name)}</div><div class="muted small">+${S.gameXp} XP this game</div>${xpBar()}</div></div>
             </div>
             <div class="sum-grid">
               <div><h4>P&amp;L by round</h4><svg id="sumChart" class="chart big" viewBox="0 0 360 150"></svg></div>
               <div><h4>New badges</h4><div class="pnl-badges">${badges}</div><h4>Read the traders</h4>${dossier}</div>
             </div>
+            ${dailyBox}
             <div class="tablewrap"><table class="db-table"><thead><tr><th>Rd</th><th>Card</th><th>Your quote</th><th>Total</th><th>Fills</th><th>P&amp;L</th><th>XP</th></tr></thead><tbody>${rows}</tbody></table></div>
             <div class="sum-actions">
               <button class="primary" id="againBtn">🔁 Play again <kbd>Enter</kbd></button>
@@ -842,6 +1041,11 @@
         $('againBtn').onclick = startGame;
         $('setupBtn').onclick = renderStart;
         $('sumStatsBtn').onclick = openStats;
+        if ($('copyBtn')) $('copyBtn').onclick = async () => {
+            const txt = $('shareTxt').textContent;
+            try { await navigator.clipboard.writeText(txt); $('copyBtn').textContent = '✅ Copied'; }
+            catch (e) { const r = document.createRange(); r.selectNodeContents($('shareTxt')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $('copyBtn').textContent = 'Selected: press Ctrl+C'; }
+        };
         show('summaryScreen');
         setTicker([`<span class="tk">GAME OVER</span>`, `<span class="tk"><b>${esc(S.name.toUpperCase())}</b> ${signed(pnl)}</span>`, `<span class="tk">RANK ${esc(r.name.toUpperCase())}</span>`]);
         if (pnl > 0) { play('success'); burst(true); }
@@ -904,6 +1108,7 @@
         const steps = mathSteps(), prev = Math.min(S.hintShown, steps.length);
         if (prev >= steps.length) return;
         S.hintShown = all ? steps.length : prev + 1;
+        S.hintUsed = true;
         while (S.hintShown < steps.length && steps[S.hintShown - 1].h) S.hintShown++; // headers come with their first step
         $('mathPanel').open = true;
         beep(760, 0.04, 'sine', 0.03);
@@ -916,13 +1121,14 @@
         svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
         const n = Math.max(values.length, 2);
         const min = Math.min(0, ...values), max = Math.max(0, ...values), range = (max - min) || 10;
-        const x = (i) => pad + i * (w - 2 * pad) / (Math.max(ROUNDS, n - 1));
+        const span = Math.max(ROUNDS, n - 1), every = Math.ceil(span / 10);
+        const x = (i) => pad + i * (w - 2 * pad) / span;
         const y = (v) => pad + (max - v) * (h - 2 * pad) / range;
         const pts = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
         const last = values[values.length - 1];
         const col = last > 0 ? 'var(--green)' : last < 0 ? 'var(--red)' : 'var(--muted)';
         let g = `<line x1="${pad}" x2="${w - pad}" y1="${y(0)}" y2="${y(0)}" class="zero"/>`;
-        for (let i = 1; i <= ROUNDS; i++) g += `<text x="${x(i)}" y="${h - 3}" class="ax">R${i}</text>`;
+        for (let i = every; i <= span; i += every) g += `<text x="${x(i)}" y="${h - 3}" class="ax">R${i}</text>`;
         if (values.length > 1) {
             g += `<polygon points="${x(0)},${y(0)} ${pts} ${x(values.length - 1)},${y(0)}" fill="${col}" opacity=".13"/>`;
             g += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>`;
@@ -936,11 +1142,11 @@
         svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
         if (!hs.length) { svg.innerHTML = `<text x="${w / 2}" y="${h / 2}" class="ax" text-anchor="middle">Finish a game to see your history</text>`; return; }
         const m = Math.max(10, ...hs.map((x) => Math.abs(x.pnl)));
-        const bw = (w - 2 * pad) / hs.length, mid = h / 2;
+        const bw = Math.min(30, (w - 2 * pad) / hs.length), mid = h / 2;
         let g = `<line x1="${pad}" x2="${w - pad}" y1="${mid}" y2="${mid}" class="zero"/>`;
         hs.forEach((x, i) => {
             const bh = Math.abs(x.pnl) / m * (h / 2 - pad);
-            g += `<rect x="${pad + i * bw + 2}" y="${x.pnl >= 0 ? mid - bh : mid}" width="${Math.max(2, bw - 4)}" height="${Math.max(1, bh)}" rx="2" class="${x.pnl >= 0 ? 'cpos' : 'cneg'}"><title>${new Date(x.t).toLocaleDateString()} · ${DIFFS[x.diff] ? DIFFS[x.diff].label : ''} · ${signed(x.pnl)}</title></rect>`;
+            g += `<rect x="${pad + i * bw + 2}" y="${x.pnl >= 0 ? mid - bh : mid}" width="${Math.max(2, bw - 4)}" height="${Math.max(1, bh)}" rx="2" class="${x.pnl >= 0 ? 'cpos' : 'cneg'}"><title>${new Date(x.t).toLocaleDateString()} · ${DIFFS[x.diff] ? DIFFS[x.diff].label : x.diff === 'endless' ? `Endless (${x.rounds} rds)` : x.diff === 'daily' ? 'Daily' : ''} · ${signed(x.pnl)}</title></rect>`;
         });
         svg.innerHTML = g;
     }
@@ -954,6 +1160,8 @@
             ['Lifetime P&L', `<span class="${pnlCls(store.totalPnl)}">${signed(store.totalPnl)}</span>`], ['Avg / game', store.games ? signed(avg, 1) : '—'],
             ['Best game', store.bestGame == null ? '—' : signed(store.bestGame)], ['Worst game', store.worstGame == null ? '—' : signed(store.worstGame)],
             ['Rounds', store.rounds], ['Best streak', '🔥 ' + store.bestStreak], ['Arbitrages', store.arbs], ['Bluffs caught', store.bluffsCaught],
+            ['Daily streak', '🔥 ' + liveStreak()], ['Dailies played', Object.keys(dailyState().results).length],
+            ['Best Endless run', store.endlessBest ? `${store.endlessBest.rounds} rds` : '—'],
         ].map(([l, v]) => `<div class="tile"><div class="tv">${v}</div><div class="tl">${l}</div></div>`).join('');
         const ladder = RANKS.map((x, i) => `<span class="rung ${i <= ri ? 'got' : ''} ${i === ri ? 'cur' : ''}" title="${x.xp} XP">${x.emoji} ${esc(x.name)}</span>`).join('<span class="rarr">›</span>');
         const badges = BADGES.map((b) => `<div class="bd ${store.badges[b.id] ? 'got' : ''}" title="${esc(b.desc)}"><span class="be">${b.emoji}</span><b>${esc(b.name)}</b><span class="small muted">${esc(b.desc)}</span></div>`).join('');
@@ -1014,6 +1222,13 @@
     }
 
     async function quitGame() {
+        if (endless() && S.rounds.length) {
+            const ok = await confirmBox('Cash out?', `End this Endless run at <b>${signed(S.gamePnl)}</b> after ${S.rounds.length} rounds. ${S.phase === 'debrief' || S.phase === 'pnl' ? '' : 'The round in progress won\'t count.'}`, 'Cash out');
+            if (!ok) return;
+            RUN++; stopTimer(); closeModal('pnlModal');
+            showSummary();
+            return;
+        }
         const ok = await confirmBox('Leave this game?', 'Rounds you finished keep their XP, but the game won\'t count in your stats.', 'Leave game');
         if (!ok) return;
         RUN++; stopTimer();
@@ -1023,6 +1238,7 @@
     /* ---------- wiring ---------- */
     function init() {
         document.querySelectorAll('#diffPick button').forEach((b) => { b.onclick = () => { store.settings.diff = b.dataset.diff; save(); play('click', 0.2); renderStart(); }; });
+        document.querySelectorAll('#modePick button').forEach((b) => { b.onclick = () => { store.settings.mode = b.dataset.mode; save(); play('click', 0.2); renderStart(); }; });
         document.querySelectorAll('#timerPick button').forEach((b) => { b.onclick = () => { store.settings.timer = +b.dataset.t; save(); play('click', 0.2); renderStart(); }; });
         $('fastChk').onchange = () => { store.settings.fast = $('fastChk').checked; save(); };
         $('startBtn').onclick = startGame;

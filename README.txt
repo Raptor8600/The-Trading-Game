@@ -60,11 +60,25 @@ The 🧮 Math desk shows these steps with your numbers.
 • Otherwise each trader decides from their card and what they read
   from everyone's quotes (yours too): they sell to you if they think
   the total is below your bid, buy from you if above your ask.
+• Desk rule: you are the trader being tested, so your spread
+  (ask − bid) is capped: 8 Easy, 6 Medium, 4 Hard.
+• No inventory needed: every trade is a cash-settled contract on the
+  total. Selling at 60 is going short: if the total ends at 70 you
+  pay 10. A careless ask costs exactly as much as a careless bid.
 • Showdown: every card flips and the true total T is revealed.
   P&L = (T − price) per lot bought, (price − T) per lot sold.
 • Buy from one trader and sell to another in the same round and that
   pair is ARBITRAGE: locked-in profit whatever T turns out to be.
   Example: Marcus asks 45, Sam bids 64 → quote 45–64 → +19, risk-free.
+
+────────────────────────────────
+🐢⚡ TWO WAYS TO PLAY
+────────────────────────────────
+• Slow & smart: use the Math desk, work out the fair total, read
+  every quote, and quote around your best guess.
+• Arbitrage hunter: use the other traders' ASKS to set your BID and
+  their BIDS to set your ASK. When the cheapest ask sits below the
+  richest bid, quote through both and lock in the gap.
 
 ────────────────────────────────
 🧠 TRADERS, BLUFFING & READING
@@ -73,13 +87,40 @@ The 🧮 Math desk shows these steps with your numbers.
 • 🦈 Bluffer – loud, bluffs often and big
 • 🐣 Rookie – wide, noisy, believes others
 • 🤖 Quant – reads the table, bluffs small
-• Each says a "tell" line; on harder levels tells lie more often.
+• Each shows an action on their avatar (*glances at laptop*) and
+  says their quote in a speech bubble. Those tells hint at bluffs;
+  on harder levels they lie more often.
 • Dots under each seat show who bluffed in earlier rounds.
 • Call bluffs with 🕵️ (keys 1–4) for XP.
 • Bluff your own quote to mislead them; bluff too often and they
   stop trusting your quotes (faster on Hard).
 • After each round a debrief shows every card, who bluffed, and how
   you could have read it.
+
+────────────────────────────────
+📅 DAILY CHALLENGE
+────────────────────────────────
+• One game a day: the same traders, deals, quotes and tells for
+  everyone (seeded by the date, Medium difficulty).
+• Your first run each day is scored (quitting it uses it up) and
+  builds a day streak; replays are practice.
+• The summary gives a copyable result, e.g.
+    📈 The Trading Game · Daily #350
+    +24 P&L 🟩🟥🟩🟩🟩 · 🔥3-day streak
+
+────────────────────────────────
+♾️ ENDLESS MODE
+────────────────────────────────
+• Start with a 100 bankroll; play until you bust or cash out.
+• Every 5 rounds the floor levels up: bigger bluffs, less reliable
+  tells, tighter max spread.
+• The traders learn from every showdown:
+  - your usual shading vs your fair value (and they subtract it),
+  - how unpredictable your quotes are (less trust),
+  - how often you pick off crossed quotes (they bluff smaller),
+  - which of THEM bluffs (they trust each other less),
+  - whether their own bluffs got punished (they bluff less) or paid.
+• The 🧬 panel shows what the table currently believes about you.
 
 ────────────────────────────────
 🎯 GAME FLOW & PROGRESSION
@@ -90,8 +131,9 @@ The 🧮 Math desk shows these steps with your numbers.
   sharp the traders are.
 • XP and desk titles: Intern → Analyst → Associate → Trader → VP →
   Portfolio Manager → Managing Director → Legend.
-• 14 badges (Arbitrageur, Poker Face, Perfect Read, Flat Book,
-  Lie Detector, Hot Hand…), a per-game summary, P&L charts.
+• 28 badges (Arbitrageur, Arb Machine, Poker Face, Bullseye,
+  Shark Tamer, Mental Math, Marathon, Outsmarted the Machine…),
+  a per-game summary, P&L charts.
 • Stats are saved in your browser (localStorage) and can be reset
   from the 🏆 panel (asks to confirm).
 • Keys: Enter quote/next · ↑↓ move quote · ←→ spread · 1–4 bluff
