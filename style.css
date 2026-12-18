@@ -705,3 +705,12 @@ details.story > summary:hover .story-more { text-decoration: underline; }
 .fv-f { display: block; padding: 6px 8px; border-radius: 6px; background: rgba(0, 0, 0, .3); color: var(--yellow); font-size: .8rem; }
 .fv-f i { font-style: normal; }
 @media (max-width: 720px) { .fv-grid { grid-template-columns: 1fr; } }
+
+/* ===== Deck explainer in the popup ===== */
+.brief-deck { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, .02); display: grid; gap: 8px; }
+.bd-title { font-weight: 700; }
+.bd-cards { display: flex; flex-wrap: wrap; gap: 4px; }
+.bd-cards span { min-width: 30px; padding: 4px 0; text-align: center; border-radius: 5px; background: #fbf7ee; color: #14233a; font: 800 .82rem Georgia, serif; }
+.bd-cards span.neg { color: #be123c; }
+.bd-cards span.gold { background: linear-gradient(160deg, #ffe08a, #f2b632); }
+.bd-note { font-size: .86rem; color: #c9d1de; line-height: 1.5; }

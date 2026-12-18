@@ -21,8 +21,8 @@
     <meta name="twitter:description" content="Citibank used to hire traders with this card game. Price the total, read the traders, catch the bluff." />
     <meta name="twitter:image" content="https://raptor8600.github.io/The-Trading-Game/og-image.png" />
     <link rel="icon"href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>" />
-    <link rel="stylesheet" href="style.css?v=3.6" />
-    <link rel="stylesheet" href="decor.css?v=3.6" />
+    <link rel="stylesheet" href="style.css?v=3.7" />
+    <link rel="stylesheet" href="decor.css?v=3.7" />
 </head>
 
 <body>
@@ -371,8 +371,15 @@
             <div class="brief-now" id="briefNow" hidden></div>
             <p class="brief-lead">It's like <b>blackjack</b>: cards get dealt, nobody sees them all, and at the end everything flips.
                 But you don't bet chips on your hand. You trade <b>the total of every card in play</b> by naming two prices.</p>
+            <div class="brief-deck">
+                <div class="bd-title">🂠 The deck: <b>17 cards</b>, one of each</div>
+                <div class="bd-cards"><span class="neg">−10</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span class="gold">20</span></div>
+                <div class="bd-note">All 17 add up to <b>130</b>, so the average card is about <b>7.6</b>. Each round only <b id="bdInPlay">8</b> of them are dealt:
+                    <b>1</b> to you + <b id="bdTraders">4</b> to the traders (one each) + <b>3</b> face-down in the middle. The other <b id="bdOut">9</b> sit out the round, and nobody sees them.
+                    The total you're trading is the sum of those <b id="bdInPlay2">8</b> dealt cards.</div>
+            </div>
             <div class="brief-steps">
-                <div><span class="bn">1</span><b>You get one card</b><span>Bottom of the table, face-up only to you. Each trader has one too, and 3 more sit face-down in the middle.</span></div>
+                <div><span class="bn">1</span><b>You get one card</b><span>Bottom of the table, face-up only to you. Each trader has one too, and 3 more sit face-down in the middle. You can see 1 of the <span id="bdInPlay3">8</span> cards that count.</span></div>
                 <div><span class="bn">2</span><b>The traders quote</b><span>Each one says something like <span class="mono">58–61</span>: "I'll buy the total at 58, I'll sell it at 61." The Quote Board on the right lists them all.</span></div>
                 <div><span class="bn">3</span><b>You quote</b><span>Set your <b class="pos">BID</b> (you buy at) just below your <b>fair value</b> (your best guess for the total, see below) and your <b class="neg">ASK</b> (you sell at) just above it. Press <kbd>Enter</kbd>.</span></div>
                 <div><span class="bn">4</span><b>Traders hit you</b><span>Anyone who thinks you're too cheap buys from you. Anyone who thinks you're too dear sells to you.</span></div>
@@ -384,7 +391,7 @@
                 either side of your fair value. A real trader works it out in three steps:</p>
             <div class="fv-grid">
                 <div><span class="fv-n">1</span><b>Start from your own card</b>
-                    <span>You know one card. The others are unknown, so each one is worth the average of what's left in the deck:</span>
+                    <span>You know 1 card. The other <b id="bfHidden2">7</b> dealt cards are unknown, and each could be any of the 16 cards you don't hold (130 − your card, shared over 16), so:</span>
                     <span class="mono fv-f">fair = your card + <i id="bfHidden">7</i> × (130 − your card) ÷ 16</span>
                     <span>Hold the 20 → about <b id="bfHi">68</b>. Hold the −10 → about <b id="bfLo">51</b>. Middling card → near <b id="briefAvg">61</b>.</span></div>
                 <div><span class="fv-n">2</span><b>Read their cards, like hold 'em</b>
@@ -433,7 +440,7 @@
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="burst" id="burst" aria-hidden="true"></div>
 
-    <script src="game.js?v=3.6"></script>
+    <script src="game.js?v=3.7"></script>
 </body>
 
 </html>

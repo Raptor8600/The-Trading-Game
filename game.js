@@ -491,6 +491,9 @@
         const inGame = !$('gameScreen').hidden;
         $('briefAvg').textContent = Math.round(NO_INFO);
         $('bfHidden').textContent = HIDDEN;
+        $('bfHidden2').textContent = HIDDEN;
+        ['bdInPlay', 'bdInPlay2', 'bdInPlay3'].forEach((id) => { $(id).textContent = IN_PLAY; });
+        $('bdTraders').textContent = N_AI; $('bdOut').textContent = DECK_N - IN_PLAY;
         $('bfHi').textContent = Math.round(fairValue(20)); $('bfLo').textContent = Math.round(fairValue(-10));
         $('bfBase').textContent = FV_BASE.toFixed(1); $('bfSlope').textContent = FV_SLOPE.toFixed(2);
         $('briefSkip').checked = !!store.settings.skipBrief;
