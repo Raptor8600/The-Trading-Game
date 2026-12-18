@@ -479,7 +479,37 @@
         play('click');
         buildTable();
         show('gameScreen');
-        guard(nextRound());
+        setPhase(0, 'Pull up a chair…');
+        if (store.settings.skipBrief) guard(nextRound()); else openBrief(true);
+    }
+    // "What am I doing?" explainer. Opens by itself before the first deal of a game (can be turned off),
+    // and any time from the 📋 pill. Minimizing it before a game starts just deals.
+    let briefDeals = false;
+    function openBrief(beforeDeal = false) {
+        briefDeals = beforeDeal;
+        if (beforeDeal) S.phase = 'brief';
+        const inGame = !$('gameScreen').hidden;
+        $('briefAvg').textContent = Math.round(NO_INFO);
+        $('bfHidden').textContent = HIDDEN;
+        $('bfHi').textContent = Math.round(fairValue(20)); $('bfLo').textContent = Math.round(fairValue(-10));
+        $('bfBase').textContent = FV_BASE.toFixed(1); $('bfSlope').textContent = FV_SLOPE.toFixed(2);
+        $('briefSkip').checked = !!store.settings.skipBrief;
+        $('briefTitle').textContent = beforeDeal ? '🪑 You just sat down at the table' : '📋 What you\'re doing here';
+        $('briefGo').innerHTML = beforeDeal ? 'Deal me in ▶ <kbd>Enter</kbd>' : inGame ? 'Back to the table <kbd>Enter</kbd>' : 'Got it <kbd>Enter</kbd>';
+        const now = inGame && !beforeDeal ? $('phaseSay').innerHTML : '';
+        $('briefNow').hidden = !now;
+        $('briefNow').innerHTML = now ? `<b>Right now:</b> ${now}` : '';
+        $('briefPill').hidden = true;
+        openModal('briefModal');
+        $('briefGo').focus();
+    }
+    function closeBrief() {
+        if ($('briefModal').hidden) return;
+        store.settings.skipBrief = $('briefSkip').checked; save();
+        closeModal('briefModal');
+        $('briefPill').hidden = false;
+        play('click', 0.2);
+        if (briefDeals) { briefDeals = false; guard(nextRound()); }
     }
 
     // A fresh set of traders: random names and types (max two of a type), some types hidden.
@@ -534,6 +564,11 @@
     const flip = (slot) => { const c = slot.querySelector('.pcard'); if (c) c.classList.add('up'); beep(520, 0.05, 'triangle', 0.04); };
 
     function banner(text, cls = '') { const b = $('banner'); b.className = 'banner show ' + cls; b.innerHTML = text; }
+    // Step tracker above the table: which part of the round we're in, in plain words.
+    function setPhase(n, say) {
+        document.querySelectorAll('#phaseBar li').forEach((li) => { const p = +li.dataset.p; li.className = p < n ? 'done' : p === n ? 'now' : ''; });
+        $('phaseSay').innerHTML = say;
+    }
 
     async function nextRound() {
         const id = RUN;
@@ -581,10 +616,12 @@
         setBoard(); setTicker();
         renderMath();
         banner(`${roundLabel()} · Dealing…`);
+        setPhase(1, `Dealing: one card to you, one to each of the ${N_AI} traders, and 3 face-down in the middle. The prize is guessing the <b>total of all ${IN_PLAY} cards</b>.`);
         play('click', 0.25);
         await wait(900, id);
         flip($('myCard'));
         banner(`Your card: <b>${cardTxt(dl.you)}</b> · Traders are quoting…`);
+        setPhase(2, `Your card is <b>${cardTxt(dl.you)}</b>${dl.you >= 10 ? ' (high: the total is probably above average)' : dl.you <= 4 ? ' (low: the total is probably below average)' : ' (about average)'}. Now each trader calls a price: "<span class="mono">bid–ask</span>" = "I buy at the first number, sell at the second." Watch the Quote Board.`);
         await wait(500, id);
 
         S.phase = 'aiquotes';
@@ -826,6 +863,7 @@
         lockDesk(false);
         updateSpread();
         banner(`Your turn: quote a two-way price · <span class="muted">Enter to send</span>`, 'go');
+        setPhase(3, `<b>Your move.</b> Set your <b class="pos">BID</b> (what you'd pay) just under your guess for the total, and your <b class="neg">ASK</b> (what you'd sell for) just over it. Then press <b>Quote it</b>. Cheapest ask on the board below the richest bid? Quote through both for free money.`);
         const a = bestArb(earlyQuotes());
         const waiting = [...S.late].map((i) => esc(S.seats[i].name));
         $('deskMsg').innerHTML = `Pre-filled with the no-info market ${base - 1}–${base + 1}. Max spread <b>${D().maxSpread}</b>.` +
@@ -1037,6 +1075,7 @@
         S.phase = 'fill';
         S.froze = !!r.error;
         S.you = r.error ? null : r.quote;
+        setPhase(4, S.you ? `You're quoted at <b>${S.you.bid}–${S.you.ask}</b>. Traders who think the total is above ${S.you.ask} buy from you; those who think it's below ${S.you.bid} sell to you.` : 'You sat this one out, so nobody trades with you.');
         if (S.you) { play('click'); setBoard('you'); setTicker(); }
         S.fills = [];
         const m = youModel();
@@ -1115,6 +1154,7 @@
     }
     async function reveal(id) {
         S.phase = 'reveal';
+        setPhase(5, 'Every card flips. Bought below the total? You win the gap. Sold above it? You win the gap. The other way round, you pay it.');
         banner('🃏 Showdown: flipping every card…');
         let running = S.deal.you;
         const parts = [cardTxt(S.deal.you)];
@@ -1281,6 +1321,7 @@
     function closePnl() {
         closeModal('pnlModal');
         S.phase = 'debrief';
+        setPhase(6, 'Round over. The debrief below shows every card and who was bluffing. Press <b>Next round</b> when ready.');
         $('debrief').hidden = false;
         $('nextBtn').hidden = false;
         const more = endless() ? bank() > 0 : S.round < ROUNDS;
@@ -1579,7 +1620,7 @@
     /* ---------- modals, toasts, confetti ---------- */
     function openModal(id) { $(id).hidden = false; requestAnimationFrame(() => $(id).classList.add('open')); }
     function closeModal(id) { $(id).classList.remove('open'); $(id).hidden = true; }
-    const openModalId = () => ['guessModal', 'confirmModal', 'pnlModal', 'statsModal', 'helpModal'].find((id) => !$(id).hidden);
+    const openModalId = () => ['briefModal', 'guessModal', 'confirmModal', 'pnlModal', 'statsModal', 'helpModal'].find((id) => !$(id).hidden);
     let confirmResolve = null;
     function confirmBox(title, text, okLabel) {
         $('confirmTitle').innerHTML = title; $('confirmText').innerHTML = text; $('confirmOk').textContent = okLabel || 'OK';
@@ -1636,6 +1677,10 @@
         document.querySelectorAll('#timerPick button').forEach((b) => { b.onclick = () => { store.settings.timer = +b.dataset.t; save(); play('click', 0.2); renderStart(); }; });
         $('fastChk').onchange = () => { store.settings.fast = $('fastChk').checked; save(); };
         $('startBtn').onclick = startGame;
+        $('briefGo').onclick = closeBrief;
+        $('briefMin').onclick = closeBrief;
+        $('briefPill').onclick = () => openBrief(false);
+        $('heroBrief').onclick = () => openBrief(false);
         $('volRange').oninput = () => { store.settings.volume = +$('volRange').value / 100; if (store.settings.volume > 0) store.settings.sound = true; save(); renderRankChip(); };
         $('volRange').onchange = () => play('click');
         $('soundBtn').onclick = () => { store.settings.sound = !store.settings.sound; save(); renderRankChip(); play('click'); };
@@ -1655,7 +1700,7 @@
         $('confirmCancel').onclick = () => answerConfirm(false);
         document.querySelectorAll('.modal').forEach((m) => m.addEventListener('click', (e) => {
             if (e.target !== m) return;
-            if (m.id === 'confirmModal') answerConfirm(false); else if (m.id === 'pnlModal') closePnl(); else closeModal(m.id);
+            if (m.id === 'confirmModal') answerConfirm(false); else if (m.id === 'pnlModal') closePnl(); else if (m.id === 'briefModal') closeBrief(); else closeModal(m.id);
         }));
 
         document.addEventListener('keydown', (e) => {
@@ -1663,8 +1708,9 @@
             const k = e.key, tag = e.target.tagName, inNum = tag === 'INPUT' && e.target.type === 'number', inText = tag === 'INPUT' && !inNum;
             const open = openModalId();
             if (open) {
-                if (k === 'Escape') { e.preventDefault(); if (open === 'confirmModal') answerConfirm(false); else if (open === 'pnlModal') closePnl(); else closeModal(open); }
+                if (k === 'Escape') { e.preventDefault(); if (open === 'confirmModal') answerConfirm(false); else if (open === 'pnlModal') closePnl(); else if (open === 'briefModal') closeBrief(); else closeModal(open); }
                 else if (k === 'Enter' && open === 'pnlModal') { e.preventDefault(); closePnl(); }
+                else if (k === 'Enter' && open === 'briefModal' && tag !== 'BUTTON') { e.preventDefault(); closeBrief(); }
                 return;
             }
             if (tag === 'BUTTON' && (k === 'Enter' || k === ' ')) return; // let the focused button click itself
@@ -1689,6 +1735,7 @@
             if (lk === 'h') revealStep(false);
             else if (lk === 'm') $('soundBtn').click();
             else if (k === '?') openModal('helpModal');
+            else if (lk === 'i') openBrief(false);
             else if (lk === 's' && S.phase !== 'quote') openStats();
             else if (/^[1-5]$/.test(k)) toggleCall(+k - 1);
         });

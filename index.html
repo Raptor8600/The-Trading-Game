@@ -7,8 +7,8 @@
     <title>The Trading Game · Quote, Bluff, Read the Floor</title>
     <meta name="description" content="A trading-floor card game: quote bid–ask on the sum of the cards in play, read 2 to 5 AI traders, bluff, and find arbitrage. Inspired by the Citibank Trading Game." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>" />
-    <link rel="stylesheet" href="style.css?v=3.3" />
-    <link rel="stylesheet" href="decor.css?v=3.3" />
+    <link rel="stylesheet" href="style.css?v=3.6" />
+    <link rel="stylesheet" href="decor.css?v=3.6" />
 </head>
 
 <body>
@@ -35,10 +35,48 @@
                     <div class="pcard up deco gold"><div class="inner"><div class="face back"></div><div class="face front"><span class="c tl">20</span><span class="v">20</span><span class="c br">20</span></div></div></div>
                 </div>
                 <h1>Welcome to the floor</h1>
-                <p class="sub">17 cards. You see one. Quote a <b>bid–ask</b> on the total of the cards in play, read the traders, bluff when it pays,
-                    and grab free money when their quotes cross.</p>
+                <p class="sub">Think <b>blackjack, but with prices</b>. Everyone gets a card, nobody sees them all, and at the end every card flips.
+                    Instead of hit or stand, you name a <b>bid</b> (what you'd pay for the total) and an <b>ask</b> (what you'd sell it for).</p>
+                <button class="small brief-open" id="heroBrief">📋 What am I doing? How a round works</button>
                 <div class="start-rank" id="startRank"></div>
             </div>
+
+            <details class="panel story" id="storyPanel">
+                <summary><span class="tw-title">📘 The story behind the game</span>
+                    <span class="story-teaser">The real Citibank contest this is based on, how a kid from Ilford won it, and the rigged final. <span class="story-more">Read it ▾</span></span></summary>
+                <p><b>The tip.</b> In 2006 an LSE student named Gary Stevenson, a Post Office worker's son from Ilford in East London, was doing
+                    maths homework in the library when a stranger sat down and told him about a Citibank event called the Trading Game. Win the
+                    university round, go to a national final; win that, get an internship. The stranger explained the rules and walked off. Gary
+                    spent the next few days working the whole game out in a spreadsheet. He tells the story in his memoir <em>The Trading Game</em>.</p>
+                <p><b>The game.</b> Seventeen cards: −10, 1 to 15, and 20. Five players at a table, one card each, three face-down in the middle.
+                    Everyone bets on the <b>total of all eight cards</b>. Anyone can ask anyone else for a price, and they have to answer with a
+                    two-way price, a buy price and a sell price 2 apart, just like a bank quoting currency to a customer.</p>
+                <p><b>Round one: free money.</b> The other students did the textbook thing: work out the expected total from their own card
+                    (about 61 on average, 68 holding the 20, 51 holding the −10) and quote right around it. That gives their card away, and worse,
+                    it leaves the table's prices miles apart. If the player with the −10 quotes 50–52 and the player with the 20 quotes 67–69,
+                    you buy from the first at 52 and sell to the second at 67: 15 points locked in, whatever the cards turn out to be. Gary did that
+                    over and over while everyone else was still on their calculators, and won his table easily.</p>
+                <p><b>The final: move the price.</b> At the national final, on a top floor of the Citigroup Tower in Canary Wharf, the players were
+                    better and wouldn't quote far apart. But Gary had noticed that people set their prices by ear, staying close to whatever
+                    they'd just heard. So he bluffed loudly. Holding a high card, he'd open with a low price, drag the whole table down, then buy
+                    cheap from everyone. Holding a low card, the reverse. The others were economics students, not poker players, and hardly anyone
+                    bluffed back.</p>
+                <p><b>The twist.</b> In the last game of the final he held the −10, the best card in the deck if nobody knows you have it. He
+                    pushed the price up and sold hard. Then the middle cards came up 13, 14, 20, and the other four players held 10, 11, 12
+                    and 15: the seven highest cards in the deck, about a 1 in 11,000 shot. The deal had been rigged. He finished below −1,000,
+                    and he still won. His warm-up scores were so far ahead that Citibank had stacked the deck to see whether he'd back himself
+                    or back down when everything went against him. He backed himself, and the trader running the event told him he'd see him on the desk.</p>
+                <p><b>What it teaches.</b> Don't quote what you think the total is worth; quote near where everyone else is, because nobody
+                    sensible buys at 59 when someone else is selling at 50. And you don't make money just by being right. You make it by being
+                    right when the others are wrong.</p>
+                <p class="story-punch">Everyone at this table can do the math. You win by knowing what the <em>others</em> know.</p>
+                <div class="story-rules">
+                    <div><b>⚡ Play like round one</b><span>Hunt for crossed quotes: buy from the cheapest ask, sell to the richest bid.</span></div>
+                    <div><b>🃏 Play like the final</b><span>Bluff your quote to pull the table your way, then trade against them.</span></div>
+                    <div><b>🧠 Expect the twist</b><span>A good read can still lose a round. Back yourself over the whole game.</span></div>
+                </div>
+                <p class="muted small">This game's rules differ a little from the book's: you quote once per round against AI traders, the table can be 3 to 6 players, and your spread limit depends on difficulty instead of always being 2.</p>
+            </details>
 
             <div class="panel setup">
                 <label class="field">Trader name <input type="text" id="nameIn" maxlength="16" placeholder="You" autocomplete="off" /></label>
@@ -125,14 +163,6 @@
                 <div class="muted small">Seats are random each game, with at most two of the same type. Hidden seats show ❓ until their 2nd showdown: click the ❓ to guess their type for XP.</div>
                 <div class="types-grid" id="typesList"></div>
             </div>
-
-            <details class="panel story">
-                <summary>📘 The story behind the game</summary>
-                <p>This game recreates the <strong>Citibank Trading Game</strong>, a test used on would-be traders. In the story (from a
-                    financial autobiography), a young man with no finance background beat elite math students. He didn't out-calculate
-                    them; he read people, bluffed, and spotted when their prices didn't line up.</p>
-                <p>Everyone at the table can do the math. Winning comes from knowing how the <em>others</em> use it.</p>
-            </details>
         </section>
 
         <!-- ================= GAME ================= -->
@@ -140,6 +170,17 @@
             <div class="hud-row">
                 <div class="hud" id="hud"></div>
                 <div class="hud-right"><span class="diff-tag" id="diffTag"></span><button class="small" id="quitBtn" title="Leave this game">✖ Quit</button></div>
+            </div>
+
+            <div class="phasebar panel" id="phaseBar">
+                <ol class="phase-steps">
+                    <li data-p="1"><b>1</b> Deal</li>
+                    <li data-p="2"><b>2</b> Traders quote</li>
+                    <li data-p="3"><b>3</b> Your quote</li>
+                    <li data-p="4"><b>4</b> Trades</li>
+                    <li data-p="5"><b>5</b> Flip &amp; settle</li>
+                </ol>
+                <div class="phase-say" id="phaseSay"></div>
             </div>
 
             <div class="layout">
@@ -309,6 +350,50 @@
         </div>
     </div>
 
+    <div class="modal" id="briefModal" hidden role="dialog" aria-modal="true" aria-labelledby="briefTitle">
+        <div class="modal-card wide brief">
+            <button class="xclose" id="briefMin" title="Minimize (Esc). Reopen it any time from the 📋 button." aria-label="Minimize">— Minimize</button>
+            <h2 id="briefTitle">🪑 You just sat down at the table</h2>
+            <div class="brief-now" id="briefNow" hidden></div>
+            <p class="brief-lead">It's like <b>blackjack</b>: cards get dealt, nobody sees them all, and at the end everything flips.
+                But you don't bet chips on your hand. You trade <b>the total of every card in play</b> by naming two prices.</p>
+            <div class="brief-steps">
+                <div><span class="bn">1</span><b>You get one card</b><span>Bottom of the table, face-up only to you. Each trader has one too, and 3 more sit face-down in the middle.</span></div>
+                <div><span class="bn">2</span><b>The traders quote</b><span>Each one says something like <span class="mono">58–61</span>: "I'll buy the total at 58, I'll sell it at 61." The Quote Board on the right lists them all.</span></div>
+                <div><span class="bn">3</span><b>You quote</b><span>Set your <b class="pos">BID</b> (you buy at) just below your <b>fair value</b> (your best guess for the total, see below) and your <b class="neg">ASK</b> (you sell at) just above it. Press <kbd>Enter</kbd>.</span></div>
+                <div><span class="bn">4</span><b>Traders hit you</b><span>Anyone who thinks you're too cheap buys from you. Anyone who thinks you're too dear sells to you.</span></div>
+                <div><span class="bn">5</span><b>Flip &amp; settle</b><span>Every card turns over. Bought at 58 and the total is 65? +7. Sold at 61 and it's 65? −4.</span></div>
+            </div>
+            <h3 class="brief-h">🎯 The real skill: guessing fair value</h3>
+            <p class="brief-lead">Whether your quote makes money comes down to one number: <b>fair value</b>, your best prediction of the total
+                before the cards flip. Buy below the real total and you win; sell above it and you win. So your bid and ask should sit
+                either side of your fair value. A real trader works it out in three steps:</p>
+            <div class="fv-grid">
+                <div><span class="fv-n">1</span><b>Start from your own card</b>
+                    <span>You know one card. The others are unknown, so each one is worth the average of what's left in the deck:</span>
+                    <span class="mono fv-f">fair = your card + <i id="bfHidden">7</i> × (130 − your card) ÷ 16</span>
+                    <span>Hold the 20 → about <b id="bfHi">68</b>. Hold the −10 → about <b id="bfLo">51</b>. Middling card → near <b id="briefAvg">61</b>.</span></div>
+                <div><span class="fv-n">2</span><b>Read their cards, like hold 'em</b>
+                    <span>In Texas hold 'em you can't see anyone's hand, but how they bet tells you what they're holding. Same here: every
+                        quote leaks a card. A trader quoting high probably holds a high card, one quoting low a low card. Work out what each
+                        of them has, and you've filled in most of the total. The 3 middle cards are the only true unknowns.</span>
+                    <span class="mono fv-f">their card ≈ (their mid − <i id="bfBase">56.9</i>) ÷ <i id="bfSlope">0.56</i></span></div>
+                <div><span class="fv-n">3</span><b>Unless they're bluffing</b>
+                    <span>Traders shade their quotes to hide their cards, some a lot. Check the tells (the <i>*action*</i> above each
+                        trader), the dots showing who bluffed before, and whether their quote fits the rest of the board. Trust the honest
+                        ones, discount the bluffers, and nudge your fair value to match.</span></div>
+            </div>
+            <div class="brief-tip">🧮 <b>You don't have to do the arithmetic.</b> The <b>Math desk</b> (right side, or press <kbd>H</kbd>) works out
+                your fair value from your card and what each trader's quote implies, step by step. Your job is the judgment: whose quote to believe,
+                who's bluffing, and how far to lean.
+                <br />⚡ <b>Free money:</b> if one trader's ask is below another's bid, buy from one and sell to the other. That pays whatever the total is.</div>
+            <div class="brief-actions">
+                <label class="check small"><input type="checkbox" id="briefSkip" /> Don't show this before every game</label>
+                <button class="primary big" id="briefGo">Deal me in ▶ <kbd>Enter</kbd></button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal" id="guessModal" hidden role="dialog" aria-modal="true" aria-labelledby="guessTitle">
         <div class="modal-card small-card">
             <button class="xclose" data-close="guessModal" aria-label="Close">✖</button>
@@ -329,10 +414,12 @@
         </div>
     </div>
 
+    <button class="brief-pill" id="briefPill" title="What am I doing? (I)">📋 What am I doing?</button>
+
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="burst" id="burst" aria-hidden="true"></div>
 
-    <script src="game.js?v=3.3"></script>
+    <script src="game.js?v=3.6"></script>
 </body>
 
 </html>

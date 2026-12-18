@@ -643,3 +643,65 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
 .sizebox .sz-label { color: var(--amber); font-weight: 800; letter-spacing: .1em; font-size: .8rem; }
 .sizebox b { font-size: 1.4rem; color: #ffe1a3; min-width: 1.2ch; text-align: center; }
 .sizebox button { padding: 3px 12px; }
+
+/* ===== Story on the start screen ===== */
+.story { line-height: 1.55; }
+.story .tw-title { font-size: 1.05rem; }
+.story-punch { font-weight: 700; color: var(--yellow) !important; text-align: center; margin: 14px 0; }
+.story-rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.story-rules div { display: grid; gap: 4px; align-content: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, .02); font-size: .86rem; color: #c9d1de; }
+.story-rules b { color: var(--text); }
+@media (max-width: 640px) { .story-rules { grid-template-columns: 1fr; } }
+
+/* ===== Round step tracker ===== */
+.phasebar { padding: 10px 14px; margin-bottom: 12px; display: grid; gap: 8px; }
+.phase-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.phase-steps li { flex: 1; min-width: 96px; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: .82rem; font-weight: 600; transition: all .25s; }
+.phase-steps li b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--line); color: var(--text); font-size: .74rem; }
+.phase-steps li.done { color: #9fd9b5; border-color: #1f5136; }
+.phase-steps li.done b { background: #1f5136; }
+.phase-steps li.now { color: var(--text); border-color: var(--amber); background: rgba(255, 176, 32, .12); box-shadow: 0 0 0 1px var(--amber) inset; }
+.phase-steps li.now b { background: var(--amber); color: #1b1200; }
+.phase-say { font-size: .92rem; color: #dbe2ee; min-height: 1.4em; }
+
+/* ===== "You just sat down" briefing ===== */
+.brief h2 { margin-bottom: 6px; }
+.brief-lead { color: #dbe2ee; line-height: 1.5; }
+.brief-steps { display: grid; gap: 8px; margin: 12px 0; }
+.brief-steps > div { display: grid; grid-template-columns: 30px 150px 1fr; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: .88rem; color: #c9d1de; }
+.brief-steps .bn { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--amber); color: #1b1200; font-weight: 800; }
+.brief-steps b { color: var(--text); }
+.brief-tip { padding: 10px 12px; border-radius: 10px; background: rgba(77, 208, 225, .08); border: 1px solid rgba(77, 208, 225, .35); font-size: .88rem; line-height: 1.6; }
+.brief-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+@media (max-width: 640px) { .brief-steps > div { grid-template-columns: 30px 1fr; } .brief-steps > div > span:last-child { grid-column: 2; } }
+
+/* ===== Collapsible story ===== */
+details.story > summary { list-style: none; cursor: pointer; display: grid; gap: 4px; }
+details.story > summary::-webkit-details-marker { display: none; }
+.story-teaser { font-size: .88rem; color: var(--muted); font-weight: 400; }
+.story-more { color: var(--cyan); font-weight: 600; white-space: nowrap; }
+details.story[open] .story-more { display: none; }
+details.story[open] > summary { margin-bottom: 8px; }
+details.story > summary:hover .story-more { text-decoration: underline; }
+
+/* ===== "What am I doing?" popup: reopen button + live line ===== */
+.brief-open { margin: 10px auto 0; display: inline-flex; }
+.brief-pill {
+    position: fixed; left: 14px; bottom: 14px; z-index: 35; padding: 9px 14px; border-radius: 999px; font-weight: 700;
+    background: #1b2230; border: 1px solid var(--amber); color: var(--text); box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+.brief-pill:hover { background: #2a2312; }
+.brief-pill[hidden] { display: none; }
+.brief .xclose { font-size: .8rem; }
+.brief h2 { padding-right: 110px; }
+.brief-now { margin: 6px 0 4px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--amber); background: rgba(255, 176, 32, .1); font-size: .9rem; }
+
+/* ===== Fair value section of the popup ===== */
+.brief-h { margin: 16px 0 4px; font-size: 1.05rem; }
+.fv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0 12px; }
+.fv-grid > div { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: .86rem; color: #c9d1de; line-height: 1.45; }
+.fv-grid b { color: var(--text); }
+.fv-n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--cyan); color: #04212a; font-weight: 800; }
+.fv-f { display: block; padding: 6px 8px; border-radius: 6px; background: rgba(0, 0, 0, .3); color: var(--yellow); font-size: .8rem; }
+.fv-f i { font-style: normal; }
+@media (max-width: 720px) { .fv-grid { grid-template-columns: 1fr; } }

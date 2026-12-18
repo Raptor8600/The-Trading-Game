@@ -6,8 +6,18 @@ A browser-based simulation of the real-world Citibank Trading Game — a fast-pa
 psychological and mathematical trading challenge based on quoting markets,
 bluffing, and exploiting inefficiencies.
 
-Inspired by a true story from a financial autobiography, this game recreates
-the moment where mathematical intelligence lost to market intelligence.
+Think blackjack, but with prices: everyone gets a card, nobody sees them all,
+and at the end every card flips. Instead of hit or stand, you quote a bid
+(what you'd pay for the total) and an ask (what you'd sell it for).
+
+Based on the game in Gary Stevenson's memoir "The Trading Game". In 2006
+Citibank ran it as a contest at LSE and other universities, with an internship
+for the winner. He won the LSE round with arbitrage (buying from players who
+quoted low and selling to players who quoted high), won the final by bluffing
+loudly to move the table's prices, and won even after Citibank rigged the last
+deal against him to see if he'd back himself. The full story is on the start
+screen. (Book rules: 5 players, spread of 2, quotes on demand. This version
+uses one quote per round against AI traders.)
 
 ────────────────────────────────
 🧠 WHAT THIS GAME IS
