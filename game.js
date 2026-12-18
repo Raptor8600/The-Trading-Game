@@ -504,7 +504,11 @@
         $('briefNow').innerHTML = now ? `<b>Right now:</b> ${now}` : '';
         $('briefPill').hidden = true;
         openModal('briefModal');
-        $('briefGo').focus();
+        // Always open at the top: focusing the button (at the bottom) would otherwise scroll down to it.
+        const card = document.querySelector('#briefModal .modal-card');
+        card.scrollTop = 0;
+        $('briefGo').focus({ preventScroll: true });
+        requestAnimationFrame(() => { card.scrollTop = 0; });
     }
     function closeBrief() {
         if ($('briefModal').hidden) return;
