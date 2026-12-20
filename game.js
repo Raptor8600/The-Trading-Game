@@ -1472,6 +1472,13 @@
               <button id="setupBtn">⚙️ Change settings</button>
               <button id="sumStatsBtn">🏆 Career stats</button>
             </div>
+            <div class="support-dev">
+              <span class="sd-text">💚 Hey, if this helped you, consider supporting the dev!</span>
+              <span class="sd-links">
+                <a class="sd-btn venmo" href="https://venmo.com/u/Raptor8600" target="_blank" rel="noopener noreferrer">💸 Venmo @Raptor8600</a>
+                <a class="sd-btn" href="https://raptor8600.github.io/Portfolio-Site/" target="_blank" rel="noopener noreferrer">🌐 My portfolio</a>
+              </span>
+            </div>
           </div>`;
         renderChart($('sumChart'), S.cum, { w: 360, h: 150 });
         $('againBtn').onclick = startGame;

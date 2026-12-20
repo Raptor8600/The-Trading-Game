@@ -714,3 +714,11 @@ details.story > summary:hover .story-more { text-decoration: underline; }
 .bd-cards span.neg { color: #be123c; }
 .bd-cards span.gold { background: linear-gradient(160deg, #ffe08a, #f2b632); }
 .bd-note { font-size: .86rem; color: #c9d1de; line-height: 1.5; }
+
+/* ---- support the dev plug ---- */
+.support-dev { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding: 10px 14px; background: #0f1a14; border: 1px dashed #2f6648; border-radius: 12px; font-size: .9rem; color: #c9d1de; }
+.sd-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.sd-btn { display: inline-block; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); text-decoration: none; font-weight: 600; font-size: .85rem; }
+.sd-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+.sd-btn.venmo { background: #008cff; border-color: #008cff; color: #fff; }
+.sd-btn.venmo:hover { background: #1a9bff; color: #fff; }
