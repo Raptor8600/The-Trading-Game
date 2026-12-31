@@ -1140,6 +1140,7 @@
         if (S.lesson) {
             const n = LESSON.rounds[S.round - 1].need;
             if (r.quote.bid !== n.bid || r.quote.ask !== n.ask) { $('coachHint').textContent = `For this round, set BID to ${n.bid} and ASK to ${n.ask}. You can try anything you like in a real game.`; beep(180, 0.15, 'sawtooth', 0.04); return; }
+            coachIdle();
         }
         const id = RUN;
         stopTimer(); lockDesk(true);
@@ -1380,21 +1381,37 @@
         };
         document.body.classList.add('lesson');
         play('click'); buildTable(); show('gameScreen'); $('briefPill').hidden = true;
+        window.scrollTo({ top: document.querySelector('.layout').getBoundingClientRect().top + window.scrollY - 10, behavior: 'instant' });
+        coach('Dealing the cards…', null, true); coachIdle();
         guard(nextRound());
     }
     function endLesson() { RUN++; closeCoach(); document.body.classList.remove('lesson'); }
-    function closeCoach() { $('coach').hidden = true; document.querySelectorAll('.spot').forEach((e) => e.classList.remove('spot')); }
+    function unspot() { document.querySelectorAll('.spot').forEach((e) => e.classList.remove('spot')); }
+    function closeCoach() { $('coach').hidden = true; unspot(); }
+    // Between notes the box stays put and dims, so the page never shifts
+    function coachIdle() { unspot(); $('coach').classList.add('idle'); if ($('coachGo')) $('coachGo').disabled = true; }
+    // Scrolls only when the thing being explained is off screen, and then brings in as much of the table around it as fits.
+    function bringIn(spot, groups) {
+        const dock = $('coach'), top = 10, bottom = (getComputedStyle(dock).position === 'fixed' ? dock.getBoundingClientRect().top : window.innerHeight) - 10;
+        const box = (list) => { const r = list.map((q) => document.querySelector(q)).filter((e) => e && e.offsetHeight).map((e) => e.getBoundingClientRect()); return { top: Math.min(...r.map((x) => x.top)), bottom: Math.max(...r.map((x) => x.bottom)) }; };
+        const s = box([spot]); if (!Number.isFinite(s.top) || (s.top >= top - 2 && s.bottom <= bottom + 2)) return;
+        const fits = (g) => g.bottom - g.top <= bottom - top, b = groups.map(box).find((g) => fits(g) && g.top <= s.top && g.bottom >= s.bottom) || s;
+        const by = b.top < top || !fits(b) ? b.top - top : b.bottom - bottom;
+        window.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+    const NEAR = [['#table', '#desk'], ['.centre', '#meSeat', '#desk'], ['#meSeat', '#desk'], ['#table'], ['#seats', '.centre'], ['.centre', '#meSeat']];
     // Shows a note and waits for Continue. With waitForYou, your own move is what carries on.
     function coach(html, spot, waitForYou) {
-        closeCoach();
+        unspot();
         const el = $('coach'), target = spot && document.querySelector(spot);
         if (target) target.classList.add('spot');
-        el.innerHTML = `<div class="coach-step">Round ${S.round} of ${LESSON.rounds.length}</div><p>${html}</p><p class="warn" id="coachHint" aria-live="polite"></p><div class="coach-actions">${waitForYou ? '' : '<button class="primary" id="coachGo">Continue</button>'}<button class="small" id="coachQuit">Leave walkthrough</button></div>`;
-        el.hidden = false;
+        el.innerHTML = `<div class="coach-step">Round ${Math.max(1, S.round)} of ${LESSON.rounds.length}</div><p>${html}</p><p class="warn" id="coachHint" aria-live="polite"></p><div class="coach-actions">${waitForYou ? '' : '<button class="primary" id="coachGo">Continue</button>'}<button class="small" id="coachQuit">Leave walkthrough</button></div>`;
+        el.hidden = false; el.classList.remove('idle');
         $('coachQuit').onclick = () => { endLesson(); renderStart(); };
-        if (waitForYou) { $('desk').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return null; }
+        if (spot && spot !== '#blotter') bringIn(spot, NEAR); // the blotter repeats what the seats already show
+        if (waitForYou) return null;
         $('coachGo').focus({ preventScroll: true });
-        return new Promise((res) => { $('coachGo').onclick = () => { closeCoach(); play('click', 0.2); res(); }; });
+        return new Promise((res) => { $('coachGo').onclick = () => { coachIdle(); play('click', 0.2); res(); }; });
     }
     async function coachAll(list, spot) { for (const x of list) await (x.quiz ? coachQuiz(x) : coach(x, spot)); }
     // A quick check: Continue unlocks on the right answer, and wrong ones explain why.

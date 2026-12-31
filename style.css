@@ -167,7 +167,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; }
 
 /* ===== Layout ===== */
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
-.floor { display: grid; gap: 14px; min-width: 0; }
+.floor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .side { display: grid; gap: 14px; position: sticky; top: 10px; }
 
 /* ===== Table ===== */
@@ -726,7 +726,7 @@ details.story > summary:hover .story-more { text-decoration: underline; }
 /* ===== Walkthrough ===== */
 .learn { display: grid; gap: 4px; justify-items: center; margin: 0 0 12px; }
 .learn button { border-color: var(--green); color: #c9f7d9; font-weight: 700; padding: 10px 20px; }
-.coach { position: sticky; top: 8px; z-index: 30; margin-bottom: 12px; border-left: 5px solid var(--cyan); background: #16202c; }
+.coach { display: flex; flex-direction: column; border-left: 5px solid var(--cyan); background: #16202c; }
 .coach-step { font-family: var(--mono); font-size: .82rem; color: var(--cyan); }
 .coach p { margin: 4px 0 0; max-width: 85ch; }
 .coach p:empty { display: none; }
@@ -738,6 +738,17 @@ details.story > summary:hover .story-more { text-decoration: underline; }
 .quiz .right { border-color: var(--green); background: #133b26; }
 .quiz .wrong { border-color: var(--red); background: #3a1720; }
 body.lesson .phasebar, body.lesson .callbtn { display: none; }
+/* The notes keep one place and size, so nothing moves on Continue: right-hand column when there's room, docked to the bottom when not */
+.coach[hidden] { display: none; }
+.coach-actions { margin-top: auto; padding-top: 10px; }
+.coach.idle > p, .coach.idle .quiz { opacity: .55; }
+body.lesson #mathPanel, body.lesson #intelPanel, body.lesson .side > .panel:has(#pnlChart) { display: none; }
+@media (min-width: 1181px) { body.lesson .side { position: static; align-self: stretch; align-content: start; } .coach { position: sticky; top: 10px; z-index: 5; min-height: 430px; } body.lesson .side > .led { position: sticky; top: 454px; z-index: 4; } }
+@media (max-width: 1180px) {
+    .coach { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; width: min(100%, 820px); margin: 0 auto; min-height: 200px; max-height: 66vh; overflow-y: auto; border-radius: 12px 12px 0 0; box-shadow: 0 -8px 26px rgba(0, 0, 0, .6); }
+    body.lesson main { padding-bottom: 340px; }
+}
+@media (max-width: 620px) { .coach { min-height: 270px; } }
 
 /* ===== Main menu ===== */
 .menu { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 56px; align-items: start; padding-top: 4vh; }
@@ -768,3 +779,4 @@ body.lesson .phasebar, body.lesson .callbtn { display: none; }
 body:has(#startScreen:not([hidden])) .brief-pill { display: none; }
 @media (max-width: 860px) { .menu { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 6px; } .pitch h1 { margin-top: 18px; } }
 @media (max-width: 560px) { .more > summary span { display: block; margin: 0; } .menu .setup { padding: 14px; } }
+@media (max-width: 700px) { .stamp { white-space: normal; } }

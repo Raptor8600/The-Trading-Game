@@ -21,7 +21,7 @@
     <meta name="twitter:description" content="Citibank used to hire traders with this card game. Price the total, read the traders, catch the bluff." />
     <meta name="twitter:image" content="https://raptor8600.github.io/The-Trading-Game/og-image.png" />
     <link rel="icon"href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>" />
-    <link rel="stylesheet" href="style.css?v=4.2" />
+    <link rel="stylesheet" href="style.css?v=4.3" />
     <link rel="stylesheet" href="decor.css?v=3.8" />
 </head>
 
@@ -191,7 +191,6 @@
                 <div class="hud-right"><span class="diff-tag" id="diffTag"></span><button class="small" id="quitBtn" title="Leave this game">✖ Quit</button></div>
             </div>
 
-            <div class="coach panel" id="coach" aria-live="polite" hidden></div>
             <div class="phasebar panel" id="phaseBar">
                 <ol class="phase-steps">
                     <li data-p="1"><b>1</b> Deal</li>
@@ -259,6 +258,7 @@
                 </div>
 
                 <aside class="side">
+                    <div class="coach panel" id="coach" aria-live="polite" hidden></div>
                     <div class="panel led">
                         <div class="led-title">QUOTE BOARD</div>
                         <table class="board" id="board"></table>
@@ -446,7 +446,7 @@
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="burst" id="burst" aria-hidden="true"></div>
 
-    <script src="game.js?v=4.2"></script>
+    <script src="game.js?v=4.3"></script>
 </body>
 
 </html>
