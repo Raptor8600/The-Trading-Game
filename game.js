@@ -52,7 +52,7 @@
     const sample = (arr, k, rng) => shuffle(arr, rng).slice(0, k); // without replacement
     function gauss(rng = Math.random) { let u = 0; while (!u) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); }
     const uni = (lo, hi, rng) => lo + (hi - lo) * rng();
-    // Seeded random for the Daily: everyone gets the same seats, deals, quotes and tells on the same day.
+    // Seeded random for the Daily: everyone gets the same seats, deals, quotes, and tells on the same day.
     function hashStr(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); } return h >>> 0; }
     function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
     const seeded = (...parts) => mulberry32(hashStr(parts.join('|')));
@@ -276,7 +276,7 @@
     ].map(([id, emoji, name, desc]) => ({ id, emoji, name, desc }));
 
     /* ---------- the walkthrough ---------- */
-    // Two fixed rounds that play the same way every time. Cards, quotes and your moves are set here;
+    // Two fixed rounds that play the same way every time. Cards, quotes, and your moves are set here;
     // who trades, at what price, and the P&L still come from decideTrade() and settle().
     const LESSON = {
         seats: [['Marcus', 'maker'], ['Ella', 'rookie'], ['Kenji', 'quant'], ['Jimmy', 'shark']],
@@ -289,7 +289,7 @@
                     { bid: 61, ask: 64, act: 'glances at laptop', say: '"Model says {q}."', tip: 'Kenji quotes 61–64. <b>Quotes leak information.</b> A trader with a high card guesses a higher total, so a higher quote hints at a higher card.' },
                     { bid: 60, ask: 63, act: 'shrugs', say: '"{q}. Take it or leave it."', tip: 'Jimmy says 60–63. All four are close together, so nobody seems to hold anything extreme.' },
                 ],
-                start: ['You, four traders and the middle of the table: <b>8 cards</b> in all. You\'re all trading one thing, the <b>total of those 8 cards</b>, and nobody can see it yet. The deck has 17 cards: −10, 1 to 15, and 20.',
+                start: ['You, four traders, and the middle of the table: <b>8 cards</b> in all. You\'re all trading one thing, the <b>total of those 8 cards</b>, and nobody can see it yet. The deck has 17 cards: −10, 1 to 15, and 20.',
                     '<b>What does "buying the total" mean?</b> It\'s a bet on the final number. Say you buy at 60. If the total turns out to be 70, you make 10. If it\'s 55, you lose 5. <b>Selling is the mirror image:</b> sell at 60 and you make money when the total comes in lower. You don\'t need to own anything first, and nobody pays until the cards flip.'],
                 card: 'You hold a <b>12</b>. Now estimate the total. The other 16 cards add up to 118, so an average card is worth about 7.4. You can\'t see 7 of the cards in play: 12 + 7 × 7.4 is <b>about 64</b>. That\'s your fair value. The Math desk does this for you in a real game.',
                 quote: '<b>Your turn to quote.</b> You think the total is worth about 64. So offer to buy a bit below that and sell a bit above: <b>set BID to 62 and ASK to 65</b>, then press Quote it.',
@@ -388,7 +388,7 @@
         } catch (e) { /* no audio */ }
     }
 
-    // Cards, chips and felt (sound.js). `x` is the centre card's position, or the round's P&L for a win.
+    // Cards, chips, and felt (sound.js). `x` is the centre card's position, or the round's P&L for a win.
     let table = null, tableOut = null;
     function tableSound(name, x) {
         if (rewinding() || !store.settings.sound || masterVol() <= 0) return;
@@ -458,7 +458,7 @@
             `<span class="muted">${nT < 4 ? 'Fewer unknowns: your own card matters more, and so does every quote.' : nT > 4 ? 'More unknowns: your card matters less, and the table read matters more.' : 'The classic table.'}</span>`;
         const today = dayKey(), done = dailyState().results[today];
         $('modeDesc').innerHTML = st.mode === 'daily'
-            ? `<b>Daily #${dailyNumber(today)}</b>: everyone gets the same 5 deals, the same traders and the same quotes today (Medium). Your first run of the day is scored (quitting it counts as used); replays are practice. <b>Not live:</b> you play computer traders, and your score stays in this browser.` +
+            ? `<b>Daily #${dailyNumber(today)}</b>: everyone gets the same 5 deals, the same traders, and the same quotes today (Medium). Your first run of the day is scored (quitting it counts as used); replays are practice. <b>Not live:</b> you play computer traders, and your score stays in this browser.` +
               (done ? ` <span class="pos">Done today: ${signed(done.pnl)} ${done.rounds.map((x) => (x > 0 ? '🟩' : x < 0 ? '🟥' : '⬜')).join('')}</span>` : ' <span class="warn">Not played yet today.</span>') +
               ` <span class="muted">Streak 🔥${liveStreak()} · best ${dailyState().best == null ? '—' : signed(dailyState().best)}</span>`
             : st.mode === 'bankroll'
@@ -948,7 +948,7 @@
         const a = bestArb(earlyQuotes());
         const waiting = [...S.late].map((i) => esc(S.seats[i].name));
         $('deskMsg').innerHTML = `Pre-filled with the no-info market ${base - 1}–${base + 1}. Max spread <b>${D().maxSpread}</b>.` +
-            (waiting.length ? ` <span class="warn">⏳ ${waiting.join(' and ')} ${waiting.length > 1 ? 'are' : 'is'} waiting to see your quote first: your price tells them about your card.</span>` : '') +
+            (waiting.length ? ` <span class="warn">⏳ ${(waiting.length < 3 ? waiting.join(' and ') : waiting.slice(0, -1).join(', ') + ', and ' + waiting[waiting.length - 1])} ${waiting.length > 1 ? 'are' : 'is'} waiting to see your quote first: your price tells them about your card.</span>` : '') +
             (a ? ` <span class="pos">⚡ Crossed board: a bid of ${a.buyAt}+ buys from ${esc(S.seats[a.seller].name)}, an ask of ${a.sellAt} or less sells to ${esc(S.seats[a.buyer].name)}.</span>` : '') +
             ` <span class="muted">↑/↓ move it · ←/→ spread · 1–${N_AI} call bluffs · H math desk</span>`;
         startTimer();
@@ -1386,7 +1386,7 @@
     }
 
     /* ---------- the walkthrough ---------- */
-    // Nothing here touches your saved stats, XP, badges or settings.
+    // Nothing here touches your saved stats, XP, badges, or settings.
     const solved = new Set(); // quizzes already answered, so going back never locks Continue again
     function startLesson(to = 0) {
         RUN++; stopTimer(); setTraders(4);
@@ -1797,7 +1797,7 @@
             <div class="danger"><button id="resetBtn" class="ghost-danger">🗑 Reset all stats…</button></div>`;
         historyChart($('histChart'));
         $('resetBtn').onclick = async () => {
-            const ok = await confirmBox('Reset all stats?', 'This wipes your games, P&amp;L history, XP, rank and badges on this browser. It can\'t be undone.', 'Yes, reset everything');
+            const ok = await confirmBox('Reset all stats?', 'This wipes your games, P&amp;L history, XP, rank, and badges on this browser. It can\'t be undone.', 'Yes, reset everything');
             if (!ok) return;
             const settings = store.settings;
             store = DEFAULT(); store.settings = settings; save();

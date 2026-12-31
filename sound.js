@@ -1,4 +1,4 @@
-/* The table: cards, clay chips and felt, made with Web Audio. No audio files.
+/* The table: cards, clay chips, and felt, made with Web Audio. No audio files.
    Each hit varies a little, so repeated trades don't sound stamped out. */
 (function (root) {
     'use strict';

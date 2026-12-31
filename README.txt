@@ -70,7 +70,7 @@ That is the skill this game teaches.
 The 🧮 Math desk shows these steps with your numbers.
 
 ────────────────────────────────
-💬 QUOTING, TRADING & SETTLEMENT
+💬 QUOTING, TRADING, & SETTLEMENT
 ────────────────────────────────
 • The AI traders quote bid–ask first. Quotes are firm.
 • Sometimes a trader waits and quotes after you, reading your quote first (random each round,
@@ -114,7 +114,7 @@ The 🧮 Math desk shows these steps with your numbers.
   richest bid, quote through both and lock in the gap.
 
 ────────────────────────────────
-🧠 TRADERS, BLUFFING & READING
+🧠 TRADERS, BLUFFING, & READING
 ────────────────────────────────
 • 🎩 Market Maker – tight, rarely bluffs
 • 🦈 Bluffer – loud, bluffs often and big
@@ -147,7 +147,7 @@ The 🧮 Math desk shows these steps with your numbers.
 ────────────────────────────────
 📅 DAILY CHALLENGE
 ────────────────────────────────
-• One game a day: the same traders, deals, quotes and tells for
+• One game a day: the same traders, deals, quotes, and tells for
   everyone (seeded by the date, Medium difficulty).
 • Your first run each day is scored (quitting it uses it up) and
   builds a day streak; replays are practice.
@@ -175,7 +175,7 @@ The 🧮 Math desk shows these steps with your numbers.
 ────────────────────────────────
 • 5 rounds per game. Deal → AI quotes → your quote (optional 45s/20s
   clock) → fills → cards flip → total counts up → P&L breakdown.
-• Easy / Medium / Hard change bluffing, tell reliability and how
+• Easy / Medium / Hard change bluffing, tell reliability, and how
   sharp the traders are.
 • XP and desk titles: Intern → Analyst → Associate → Trader → VP →
   Portfolio Manager → Managing Director → Legend.
@@ -195,7 +195,7 @@ style.css    → Styling and layout
 game.js      → Game logic and AI behavior
 click.mp3    → Button click sound
 success.mp3  → Badge and summary sound
-sound.js     → Card, chip and felt sounds, made in code
+sound.js     → Card, chip, and felt sounds, made in code
 
 ────────────────────────────────
 🚀 HOW TO RUN
