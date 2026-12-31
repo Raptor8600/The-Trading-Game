@@ -371,13 +371,13 @@
     /* ---------- sound ---------- */
     const sfx = { click: new Audio('click.mp3'), success: new Audio('success.mp3') };
     function play(name, vol) {
-        if (!store.settings.sound) return;
+        if (rewinding() || !store.settings.sound) return;
         try { const a = sfx[name].cloneNode(); a.volume = Math.min(1, (vol != null ? vol : name === 'click' ? 0.35 : 0.6) * masterVol()); const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
     }
     const masterVol = () => (store.settings.volume == null ? 0.8 : store.settings.volume);
     let actx = null;
     function beep(f = 660, dur = 0.08, type = 'sine', vol = 0.05) {
-        if (!store.settings.sound || masterVol() <= 0) return;
+        if (rewinding() || !store.settings.sound || masterVol() <= 0) return;
         vol *= masterVol();
         try {
             actx = actx || new (window.AudioContext || window.webkitAudioContext)();
@@ -392,11 +392,13 @@
     let RUN = 0;
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const speed = () => (store.settings.fast ? 0.45 : 1) * (reduced ? 0.5 : 1);
-    const wait = (ms, id) => new Promise((res, rej) => setTimeout(() => (id === RUN ? res() : rej(CANCEL)), ms * speed()));
+    const wait = (ms, id) => rewinding() ? (id === RUN ? Promise.resolve() : Promise.reject(CANCEL)) : new Promise((res, rej) => setTimeout(() => (id === RUN ? res() : rej(CANCEL)), ms * speed()));
     const guard = (p) => p.catch((e) => { if (e !== CANCEL) throw e; });
 
     /* ---------- game state ---------- */
     let S = { phase: 'start' };
+    // Previous, in the walkthrough, replays the script instantly and silently up to step S.target
+    const rewinding = () => S.at < S.target;
     const D = () => S.d || DIFFS[S.diff];
     const endless = () => S.mode === 'endless' || S.mode === 'bankroll'; // Bankroll mode is an Endless run with a saved bankroll
     const bkMode = () => S.mode === 'bankroll';
@@ -1197,7 +1199,7 @@
     function blot(html, cls) { $('blotter').insertAdjacentHTML('beforeend', `<li class="${cls}">${html}</li>`); }
 
     function flyChip(fromEl, toEl, text, cls, reverse) {
-        if (reduced) return;
+        if (reduced || rewinding()) return;
         const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
         let from = [a.left + a.width / 2, a.top + a.height / 2], to = [b.left + b.width / 2, b.top + b.height / 3];
         if (reverse) [from, to] = [to, from];
@@ -1215,6 +1217,7 @@
 
     /* ---------- showdown ---------- */
     function tween(el, from, to, ms) {
+        if (rewinding()) { el.textContent = cardTxt(to); return Promise.resolve(); }
         return new Promise((res) => {
             const t0 = performance.now(), dur = ms * speed();
             const step = (t) => {
@@ -1371,25 +1374,27 @@
 
     /* ---------- the walkthrough ---------- */
     // Nothing here touches your saved stats, XP, badges or settings.
-    function startLesson() {
+    const solved = new Set(); // quizzes already answered, so going back never locks Continue again
+    function startLesson(to = 0) {
         RUN++; stopTimer(); setTraders(4);
         S = {
-            lesson: true, phase: 'deal', mode: 'classic', diff: 'easy', dayKey: dayKey(), dailyScored: false, timer: 0, name: 'You', round: 0,
+            lesson: true, at: 0, target: to, scroll: window.scrollY, phase: 'deal', mode: 'classic', diff: 'easy', dayKey: dayKey(), dailyScored: false, timer: 0, name: 'You', round: 0,
             seats: LESSON.seats.map(([name, kind]) => ({ name, kind, p: PERSONAS[kind], hist: [], pnl: 0, bluffMult: 1 })),
             rounds: [], cum: [0], gamePnl: 0, gameXp: 0, newBadges: [], streak: 0, bestStreakGame: 0, minPnl: 0, yourBluffs: 0,
             hintUsed: false, arbCount: 0, brain: { offs: [], crossTakes: 0 }, rep: 'unknown', ids: 'shown', rotate: false, tables: 1, size: 1, startBank: BANKROLL,
         };
-        document.body.classList.add('lesson');
-        play('click'); buildTable(); show('gameScreen'); $('briefPill').hidden = true;
+        document.body.classList.add('lesson'); $('bidIn').value = $('askIn').value = ''; updateSpread();
+        if (to) { buildTable(); guard(nextRound()); return; }
+        solved.clear(); play('click'); buildTable(); show('gameScreen'); $('briefPill').hidden = true;
         window.scrollTo({ top: document.querySelector('.layout').getBoundingClientRect().top + window.scrollY - 10, behavior: 'instant' });
-        coach('Dealing the cards…', null, true); coachIdle();
+        coach('Dealing the cards…', null, true); coachIdle(); S.at = 0;
         guard(nextRound());
     }
     function endLesson() { RUN++; closeCoach(); document.body.classList.remove('lesson'); }
     function unspot() { document.querySelectorAll('.spot').forEach((e) => e.classList.remove('spot')); }
     function closeCoach() { $('coach').hidden = true; unspot(); }
     // Between notes the box stays put and dims, so the page never shifts
-    function coachIdle() { unspot(); $('coach').classList.add('idle'); if ($('coachGo')) $('coachGo').disabled = true; }
+    function coachIdle() { unspot(); $('coach').classList.add('idle'); ['coachGo', 'coachBack'].forEach((k) => { if ($(k)) $(k).disabled = true; }); }
     // Scrolls only when the thing being explained is off screen, and then brings in as much of the table around it as fits.
     function bringIn(spot, groups) {
         const dock = $('coach'), top = 10, bottom = (getComputedStyle(dock).position === 'fixed' ? dock.getBoundingClientRect().top : window.innerHeight) - 10;
@@ -1402,28 +1407,42 @@
     const NEAR = [['#table', '#desk'], ['.centre', '#meSeat', '#desk'], ['#meSeat', '#desk'], ['#table'], ['#seats', '.centre'], ['.centre', '#meSeat']];
     // Shows a note and waits for Continue. With waitForYou, your own move is what carries on.
     function coach(html, spot, waitForYou) {
+        S.at++;
+        if (rewinding()) {
+            if (!waitForYou) return Promise.resolve();
+            const n = LESSON.rounds[S.round - 1].need;
+            $('bidIn').value = n.bid; $('askIn').value = n.ask; guard(submitQuote()); return null;
+        }
+        const back = S.at === S.target;
+        if (back) { // just arrived from Previous: settle the cards at once instead of dealing them again
+            document.querySelector('.layout').getAnimations({ subtree: true }).forEach((a) => { try { a.finish(); } catch (e) { /* endless ones keep going */ } });
+            window.scrollTo({ top: S.scroll, behavior: 'instant' });
+        }
         unspot();
         const el = $('coach'), target = spot && document.querySelector(spot);
         if (target) target.classList.add('spot');
-        el.innerHTML = `<div class="coach-step">Round ${Math.max(1, S.round)} of ${LESSON.rounds.length}</div><p>${html}</p><p class="warn" id="coachHint" aria-live="polite"></p><div class="coach-actions">${waitForYou ? '' : '<button class="primary" id="coachGo">Continue</button>'}<button class="small" id="coachQuit">Leave walkthrough</button></div>`;
+        el.innerHTML = `<div class="coach-step">Round ${Math.max(1, S.round)} of ${LESSON.rounds.length}</div><p>${html}</p><p class="warn" id="coachHint" aria-live="polite"></p><div class="coach-actions">${waitForYou ? '' : '<button class="primary" id="coachGo">Continue</button>'}<button class="small" id="coachBack" ${S.at === 1 ? 'disabled' : ''}>Previous</button><button class="small" id="coachQuit">Leave walkthrough</button></div>`;
         el.hidden = false; el.classList.remove('idle');
         $('coachQuit').onclick = () => { endLesson(); renderStart(); };
+        $('coachBack').onclick = () => { play('click', 0.2); startLesson(S.at - 1); };
         if (spot && spot !== '#blotter') bringIn(spot, NEAR); // the blotter repeats what the seats already show
+        const focus = back && !$('coachBack').disabled ? $('coachBack') : $('coachGo');
+        if (focus) focus.focus({ preventScroll: true });
         if (waitForYou) return null;
-        $('coachGo').focus({ preventScroll: true });
         return new Promise((res) => { $('coachGo').onclick = () => { coachIdle(); play('click', 0.2); res(); }; });
     }
     async function coachAll(list, spot) { for (const x of list) await (x.quiz ? coachQuiz(x) : coach(x, spot)); }
     // A quick check: Continue unlocks on the right answer, and wrong ones explain why.
     function coachQuiz(x) {
         const done = coach(x.quiz), go = $('coachGo');
-        go.disabled = true;
+        if (rewinding()) return done;
+        go.disabled = !solved.has(x);
         $('coachHint').insertAdjacentHTML('beforebegin', `<div class="quiz">${x.options.map((o, k) => `<button data-k="${k}">${o[0]}</button>`).join('')}</div>`);
         const all = [...$('coach').querySelectorAll('.quiz button')];
         all.forEach((b) => { b.onclick = () => {
             const [, right, reply] = x.options[+b.dataset.k];
             $('coachHint').className = right ? 'pos' : 'warn'; $('coachHint').textContent = reply; b.classList.add(right ? 'right' : 'wrong'); play('click', 0.2);
-            if (right) { all.forEach((z) => { z.disabled = true; }); go.disabled = false; go.focus({ preventScroll: true }); }
+            if (right) { solved.add(x); all.forEach((z) => { z.disabled = true; }); go.disabled = false; go.focus({ preventScroll: true }); }
         }; });
         return done;
     }
@@ -1437,11 +1456,11 @@
         buildDebrief(rec); $('debrief').hidden = false; S.phase = 'lesson';
         await coachAll(L.end.slice(0, -1), '#sumBox');
         const go = coach(L.end[L.end.length - 1], '#debrief');
-        $('coachGo').textContent = last ? 'Play a real game' : 'Next round';
+        if (!rewinding()) $('coachGo').textContent = last ? 'Play a real game' : 'Next round';
         if (last) {
             $('coachQuit').textContent = 'Back to the menu';
             $('coachQuit').insertAdjacentHTML('beforebegin', '<button class="small" id="coachAgain">Replay the walkthrough</button>');
-            $('coachAgain').onclick = startLesson;
+            $('coachAgain').onclick = () => startLesson();
         }
         await go;
         if (last) { endLesson(); startGame(); } else guard(nextRound());
@@ -1837,7 +1856,7 @@
         document.querySelectorAll('#timerPick button').forEach((b) => { b.onclick = () => { store.settings.timer = +b.dataset.t; save(); play('click', 0.2); renderStart(); }; });
         $('fastChk').onchange = () => { store.settings.fast = $('fastChk').checked; save(); };
         $('startBtn').onclick = startGame;
-        $('learnBtn').onclick = startLesson;
+        $('learnBtn').onclick = () => startLesson();
         $('briefGo').onclick = closeBrief;
         $('briefMin').onclick = closeBrief;
         $('briefPill').onclick = () => openBrief(false);
