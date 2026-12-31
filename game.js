@@ -289,11 +289,17 @@
                     { bid: 61, ask: 64, act: 'glances at laptop', say: '"Model says {q}."', tip: 'Kenji quotes 61–64. <b>Quotes leak information.</b> A trader with a high card guesses a higher total, so a higher quote hints at a higher card.' },
                     { bid: 60, ask: 63, act: 'shrugs', say: '"{q}. Take it or leave it."', tip: 'Jimmy says 60–63. All four are close together, so nobody seems to hold anything extreme.' },
                 ],
-                start: 'You, four traders and the middle of the table: <b>8 cards</b> in all. You\'re all trading one thing, the <b>total of those 8 cards</b>, and nobody can see it yet. The deck has 17 cards: −10, 1 to 15, and 20.',
+                start: ['You, four traders and the middle of the table: <b>8 cards</b> in all. You\'re all trading one thing, the <b>total of those 8 cards</b>, and nobody can see it yet. The deck has 17 cards: −10, 1 to 15, and 20.',
+                    '<b>What does "buying the total" mean?</b> It\'s a bet on the final number. Say you buy at 60. If the total turns out to be 70, you make 10. If it\'s 55, you lose 5. <b>Selling is the mirror image:</b> sell at 60 and you make money when the total comes in lower. You don\'t need to own anything first, and nobody pays until the cards flip.'],
                 card: 'You hold a <b>12</b>. Now estimate the total. The other 16 cards add up to 118, so an average card is worth about 7.4. You can\'t see 7 of the cards in play: 12 + 7 × 7.4 is <b>about 64</b>. That\'s your fair value. The Math desk does this for you in a real game.',
                 quote: '<b>Your turn to quote.</b> You think the total is worth about 64. So offer to buy a bit below that and sell a bit above: <b>set BID to 62 and ASK to 65</b>, then press Quote it.',
-                fills: 'Your bid of 62 met Marcus\'s ask of 62, so <b>you bought from him at 62</b>. Jimmy also sold to you at 62, because he guessed the total would be lower than that. Ella and Kenji passed. You\'ve bought twice, so you want the total to come in <b>above 62</b>. Next, every card flips.',
-                end: 'The total is <b>74</b>. You bought twice at 62, so you make 74 − 62 = 12 on each, <b>+24</b> in all. The middle cards ran high, so part of that was luck. The good decision was paying 62 for something you valued at about 64. Do that often enough and luck evens out.',
+                fills: ['Your bid of 62 met Marcus\'s ask of 62, so <b>you bought from him at 62</b>. Jimmy also sold to you at 62, because he guessed the total would be lower than that. Ella and Kenji passed. You\'ve bought twice, so you want the total to come in <b>above 62</b>.',
+                    '<b>Why did they get to choose?</b> A quote is a promise. By saying 62–65 you agreed to buy at 62 from anyone, and to sell at 65 to anyone. That\'s why you leave a gap around your guess: it\'s your cushion for being a little wrong.',
+                    { quiz: 'Quick check: you bought twice at 62. What if the total comes in at 60?', options: [
+                        ['I lose 2 on each, 4 in all', true, 'Right. Each one is worth 60 − 62 = −2, and you have two of them.'],
+                        ['I make 2', false, 'That would be true if you had sold at 62. Buyers need the total to be higher.'],
+                        ['Nothing, I only lose if I sell', false, 'No. Every trade settles against the real total when the cards flip.']] }],
+                end: ['The total is <b>74</b>. You bought twice at 62, so you make 74 − 62 = 12 on each, <b>+24</b> in all. That goes into your P&L (profit and loss) at the top, which adds up from round to round.', 'Was that skill or luck? A bit of both. The middle cards ran high, so part of that was luck. The good decision was paying 62 for something you valued at about 64. Do that often enough and luck evens out. The debrief below shows everyone\'s cards.'],
             },
             {
                 deal: { you: 5, ai: [-10, 9, 11, 2], centre: [3, 14, 6] }, need: { bid: 57, ask: 65 },
@@ -303,11 +309,15 @@
                     { bid: 61, ask: 64, act: 'types for a second', say: '"{q}."', tip: 'Kenji: 61–64, a little above the middle.' },
                     { bid: 65, ask: 69, act: 'slams the desk', say: '"{q}! Come and get it!"', bluff: true, tip: 'Jimmy slams the desk: <b>65–69</b>! He\'s the Bluffer, so that may not be his real view. It doesn\'t matter. His quote is firm, so he has to <b>buy at 65</b> if you sell to him.' },
                 ],
-                start: 'New cards, same traders. This round shows the move that won the real contest\'s early round: <b>arbitrage</b>, a profit that doesn\'t depend on the total.',
+                start: ['New cards, same traders. This round shows the move that won the real contest\'s early round: <b>arbitrage</b>, a profit that doesn\'t depend on the total.'],
                 card: 'You hold a <b>5</b>, so your fair value is about 60. This time, watch the quotes more than your own card.',
                 quote: '<b>Look at the board.</b> Marcus sells at 52 and Jimmy buys at 65. Bid at least 52 and you buy from Marcus at his price. Ask 65 or less and you sell to Jimmy at his. <b>Set BID to 57 and ASK to 65</b>, then press Quote it.',
-                fills: 'You <b>bought at 52</b> from Marcus and <b>sold at 65</b> to Jimmy. The two cancel out, so you keep the 13-point gap <b>whatever the total is</b>. Watch what happens when the cards flip.',
-                end: 'The total is only <b>40</b>. Buying at 52 lost 12, but selling at 65 made 25: <b>+13</b>, exactly the gap. Jimmy was bluffing with a 2, and you never had to work that out. In a real game quotes don\'t always cross like this, so you\'ll need both skills: pricing and spotting gaps.',
+                fills: ['You <b>bought at 52</b> from Marcus and <b>sold at 65</b> to Jimmy. The two cancel out, so you keep the 13-point gap <b>whatever the total is</b>.',
+                    { quiz: 'Quick check: you bought at 52 and sold at 65. What do you make if the total is 100?', options: [
+                        ['A lot more than 13', false, 'Buying at 52 would make 48, but selling at 65 would lose 35. That leaves 13.'],
+                        ['Exactly 13', true, 'Right. Buying makes 48, selling loses 35, and 13 is left. It\'s 13 at any total.'],
+                        ['I lose money', false, 'The sale would lose 35, but the purchase makes 48, so you\'re still ahead by 13.']] }],
+                end: ['The total is only <b>40</b>. Buying at 52 lost 12, but selling at 65 made 25: <b>+13</b>, exactly the gap. Jimmy was bluffing with a 2, and you never had to work that out.', '<b>That\'s the whole game.</b> Guess the total from your card, read what the quotes tell you, and check whether anyone is selling lower than someone else is buying. In a real game quotes don\'t always cross like this, so you\'ll need both skills: pricing and spotting gaps.'],
             },
         ],
     };
@@ -672,7 +682,7 @@
         setPhase(1, `Dealing: one card to you, one to each of the ${N_AI} traders, and 3 face-down in the middle. The prize is guessing the <b>total of all ${IN_PLAY} cards</b>.`);
         play('click', 0.25);
         await wait(900, id);
-        if (L) await coach(L.start, '.table');
+        if (L) await coachAll(L.start, '.table');
         flip($('myCard'));
         banner(`Your card: <b>${cardTxt(dl.you)}</b> · Traders are quoting…`);
         setPhase(2, `Your card is <b>${cardTxt(dl.you)}</b>${dl.you >= 10 ? ' (high: the total is probably above average)' : dl.you <= 4 ? ' (low: the total is probably below average)' : ' (about average)'}. Now each trader calls a price: "<span class="mono">bid–ask</span>" = "I buy at the first number, sell at the second." Watch the Quote Board.`);
@@ -1180,7 +1190,7 @@
             $('deskMsg').innerHTML = `Fills: <b>${S.fills.length}</b> · net position <b>${pos > 0 ? '+' : ''}${pos}</b> ${pos > 0 ? '(long: you win if the total is high)' : pos < 0 ? '(short: you win if the total is low)' : S.fills.length ? '(flat: hedged!)' : ''}`;
             if (Math.abs(S.you.mid - S.fair) >= 4) S.yourBluffs++;
         }
-        if (S.lesson) await coach(LESSON.rounds[S.round - 1].fills, '#blotter');
+        if (S.lesson) await coachAll(LESSON.rounds[S.round - 1].fills, '#blotter');
         await reveal(id);
     }
     function blot(html, cls) { $('blotter').insertAdjacentHTML('beforeend', `<li class="${cls}">${html}</li>`); }
@@ -1386,6 +1396,20 @@
         $('coachGo').focus({ preventScroll: true });
         return new Promise((res) => { $('coachGo').onclick = () => { closeCoach(); play('click', 0.2); res(); }; });
     }
+    async function coachAll(list, spot) { for (const x of list) await (x.quiz ? coachQuiz(x) : coach(x, spot)); }
+    // A quick check: Continue unlocks on the right answer, and wrong ones explain why.
+    function coachQuiz(x) {
+        const done = coach(x.quiz), go = $('coachGo');
+        go.disabled = true;
+        $('coachHint').insertAdjacentHTML('beforebegin', `<div class="quiz">${x.options.map((o, k) => `<button data-k="${k}">${o[0]}</button>`).join('')}</div>`);
+        const all = [...$('coach').querySelectorAll('.quiz button')];
+        all.forEach((b) => { b.onclick = () => {
+            const [, right, reply] = x.options[+b.dataset.k];
+            $('coachHint').className = right ? 'pos' : 'warn'; $('coachHint').textContent = reply; b.classList.add(right ? 'right' : 'wrong'); play('click', 0.2);
+            if (right) { all.forEach((z) => { z.disabled = true; }); go.disabled = false; go.focus({ preventScroll: true }); }
+        }; });
+        return done;
+    }
     async function lessonResult(st) {
         const T = S.T, L = LESSON.rounds[S.round - 1], last = S.round === LESSON.rounds.length;
         S.gamePnl += st.total; S.cum.push(S.gamePnl);
@@ -1394,7 +1418,8 @@
         S.seats.forEach((s, i) => { const q = S.quotes[i]; s.hist.push({ round: S.round, card: S.deal.ai[i], q: qTxt(q), fair: q.fair, bluff: q.bluff, offset: q.offset, late: false, tilt: false }); renderHist(i); });
         $('hud').innerHTML = hudHTML(); renderChart($('pnlChart'), S.cum); play('success');
         buildDebrief(rec); $('debrief').hidden = false; S.phase = 'lesson';
-        const go = coach(L.end, '#sumBox');
+        await coachAll(L.end.slice(0, -1), '#sumBox');
+        const go = coach(L.end[L.end.length - 1], '#debrief');
         $('coachGo').textContent = last ? 'Play a real game' : 'Next round';
         if (last) {
             $('coachQuit').textContent = 'Back to the menu';

@@ -733,6 +733,10 @@ details.story > summary:hover .story-more { text-decoration: underline; }
 .coach-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
 .spot { outline: 3px solid var(--cyan); outline-offset: 4px; border-radius: 12px; }
 .table.spot { outline: none; }
+.quiz { display: grid; gap: 7px; justify-items: start; margin: 10px 0 4px; }
+.quiz button { text-align: left; opacity: 1; }
+.quiz .right { border-color: var(--green); background: #133b26; }
+.quiz .wrong { border-color: var(--red); background: #3a1720; }
 body.lesson .phasebar, body.lesson .callbtn { display: none; }
 
 /* ===== Main menu ===== */

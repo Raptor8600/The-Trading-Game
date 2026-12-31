@@ -3,6 +3,7 @@ const assert = require('assert'), TG = require('../game.js');
 TG.setTraders(4);
 const want = [{ fills: [[0, 'buy', 62], [3, 'buy', 62]], T: 74, pnl: 24 }, { fills: [[0, 'buy', 52], [3, 'sell', 65]], T: 40, pnl: 13 }];
 TG.LESSON.rounds.forEach((L, r) => {
+    [...L.start, ...L.fills, ...L.end].filter(x => x.quiz).forEach(x => assert.strictEqual(x.options.filter(o => o[1]).length, 1));
     const cards = [L.deal.you, ...L.deal.ai, ...L.deal.centre];
     assert.strictEqual(new Set(cards).size, 8); cards.forEach(c => assert(TG.DECK.includes(c)));
     const T = cards.reduce((a, b) => a + b), qs = L.quotes.map((_, i) => TG.lessonQuote(r, i)), you = { ...L.need, mid: (L.need.bid + L.need.ask) / 2 };
