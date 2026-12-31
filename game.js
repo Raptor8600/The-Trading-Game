@@ -388,6 +388,18 @@
         } catch (e) { /* no audio */ }
     }
 
+    // Cards, chips and felt (sound.js). `x` is the centre card's position, or the round's P&L for a win.
+    let table = null, tableOut = null;
+    function tableSound(name, x) {
+        if (rewinding() || !store.settings.sound || masterVol() <= 0) return;
+        try {
+            actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+            if (!table) { const soft = actx.createDynamicsCompressor(); tableOut = actx.createGain(); tableOut.connect(soft).connect(actx.destination); table = window.TABLE_SOUNDS(actx, tableOut); }
+            if (actx.state === 'suspended') actx.resume();
+            tableOut.gain.value = masterVol(); table[name](actx.currentTime + 0.01, x);
+        } catch (e) { /* no audio */ }
+    }
+
     /* ---------- timing (every await checks the game wasn't quit) ---------- */
     let RUN = 0;
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -624,7 +636,7 @@
             <div class="face front"><span class="c tl">${cardTxt(v)}</span><span class="v">${cardTxt(v)}</span><span class="c br">${cardTxt(v)}</span></div>
         </div></div>`;
     }
-    const flip = (slot) => { const c = slot.querySelector('.pcard'); if (c) c.classList.add('up'); beep(520, 0.05, 'triangle', 0.04); };
+    const flip = (slot) => { const c = slot.querySelector('.pcard'); if (c) c.classList.add('up'); tableSound('card'); };
 
     function banner(text, cls = '') { const b = $('banner'); b.className = 'banner show ' + cls; b.innerHTML = text; }
     // Step tracker above the table: which part of the round we're in, in plain words.
@@ -755,7 +767,7 @@
             S.floor.push(t);
             if (S.floor.length === 1) { $('blotter').innerHTML = ''; banner('The traders are trading with each other…'); }
             blotFloor(t, i);
-            beep(t.buyer === i ? 700 : 560, 0.06, 'triangle', 0.035);
+            tableSound('others');
             await wait(450, id);
         }
     }
@@ -1040,7 +1052,7 @@
     function changeSize(d) {
         if (!bkMode() || S.phase !== 'quote') return;
         S.size = Math.max(1, Math.min(maxSize(), S.size + d));
-        beep(500 + S.size * 80, 0.05, 'triangle', 0.04);
+        tableSound('size');
         renderSize(); $('hud').innerHTML = hudHTML();
     }
     function lockDesk(lock) {
@@ -1181,7 +1193,7 @@
                     st.textContent = youBuy ? `SELLS YOU @${dec.price}` : `BUYS FROM YOU @${dec.price}`;
                     $('seat' + i).classList.add(youBuy ? 'filled-buy' : 'filled-sell');
                     flyChip($('seat' + i), $('meSeat'), youBuy ? `+${sz} @${dec.price}` : `−${sz} @${dec.price}`, youBuy ? 'buy' : 'sell', !youBuy);
-                    beep(youBuy ? 660 : 520, 0.09, 'triangle', 0.05);
+                    tableSound(youBuy ? 'buy' : 'sell');
                     blot(`<b>${esc(seat.name)}</b> ${youBuy ? `sold you ${sz} @` : `bought ${sz} from you @`}<b>${dec.price}</b>${dec.why === 'firm' ? ' <span class="muted">(your quote crossed theirs: their price)</span>' : S.late.has(i) ? ' <span class="muted">(quoted after you)</span>' : ''}`, youBuy ? 'buy' : 'sell');
                 } else {
                     st.className = 'stamp show pass'; st.textContent = 'PASS';
@@ -1252,7 +1264,8 @@
         banner('…and the three centre cards');
         const cc = $('centreCards').children;
         for (let k = 0; k < N_CENTRE; k++) {
-            cc[k].classList.add('up'); beep(400 + k * 120, 0.08, 'triangle', 0.05);
+            if (k === N_CENTRE - 1) await wait(350, id); // a beat before the last card
+            cc[k].classList.add('up'); tableSound('reveal', k);
             const prev = running; running += S.deal.centre[k];
             parts.push(cardTxt(S.deal.centre[k]));
             $('sumSteps').textContent = parts.join(' + ');
@@ -1365,7 +1378,7 @@
 
         $('hud').innerHTML = hudHTML();
         renderChart($('pnlChart'), S.cum);
-        if (st.total > 0) play('success'); else if (st.total < 0) { beep(220, 0.25, 'sawtooth', 0.05); setTimeout(() => beep(160, 0.3, 'sawtooth', 0.05), 180); }
+        if (st.total > 0) tableSound('win', st.total); else if (st.total < 0) tableSound('lose');
         if (S.rotate) S.seats.forEach((x, i) => { if (x.hidden) revealSeat(i, 'leave'); }); // they're leaving: see who they were
         buildDebrief(rec);
         showPnl(rec);

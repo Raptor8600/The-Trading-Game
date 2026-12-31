@@ -194,7 +194,8 @@ index.html   → Game UI
 style.css    → Styling and layout
 game.js      → Game logic and AI behavior
 click.mp3    → Button click sound
-success.mp3  → Profit / success sound
+success.mp3  → Badge and summary sound
+sound.js     → Card, chip and felt sounds, made in code
 
 ────────────────────────────────
 🚀 HOW TO RUN
