@@ -36,6 +36,13 @@ but he understood games, psychology, and people.
 That is the skill this game teaches.
 
 ────────────────────────────────
+🎓 LEARN BY PLAYING
+────────────────────────────────
+• Two fixed rounds that play the same way every time, with every move
+  explained: a fair-value quote, then a bluffer and an arbitrage.
+• It uses the real trading rules and never touches your saved stats.
+
+────────────────────────────────
 🎴 THE SETUP
 ────────────────────────────────
 • There is a special deck of 17 cards:

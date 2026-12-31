@@ -275,7 +275,48 @@
         ['adapt', '🧬', 'Outsmarted the Machine', 'Profit on an Endless round at level 3 or higher, after the AIs have studied you.'],
     ].map(([id, emoji, name, desc]) => ({ id, emoji, name, desc }));
 
-    const TG = { REPS, repTrust, GENERIC_LINES, TILT_AT, drawKinds, DECK, DECK_SUM, DECK_N, N_CENTRE, TABLE_SIZES, setTraders, get N_AI() { return N_AI; }, get IN_PLAY() { return IN_PLAY; }, get HIDDEN() { return HIDDEN; }, get FV_BASE() { return FV_BASE; }, get FV_SLOPE() { return FV_SLOPE; }, get NO_INFO() { return NO_INFO; }, fairValue, impliedCard, clampCard, fairGivenKnown, softRead, shuffle, sample, gauss, deal, makeQuote, decideTrade, settle, bestArb, NAMES, PERSONAS, DIFFS, endlessDiff, seeded, dayKey, dailyNumber, RANKS, rankIndex, BADGES };
+    /* ---------- the walkthrough ---------- */
+    // Two fixed rounds that play the same way every time. Cards, quotes and your moves are set here;
+    // who trades, at what price, and the P&L still come from decideTrade() and settle().
+    const LESSON = {
+        seats: [['Marcus', 'maker'], ['Ella', 'rookie'], ['Kenji', 'quant'], ['Jimmy', 'shark']],
+        rounds: [
+            {
+                deal: { you: 12, ai: [7, 9, 10, 8], centre: [11, 4, 13] }, need: { bid: 62, ask: 65 },
+                quotes: [
+                    { bid: 60, ask: 62, act: 'nods once', say: '"{q}. Standard."', tip: '<b>Marcus quotes 60–62.</b> Read it as: "I\'ll buy the total at 60, or sell it at 62." The first number is his <b>bid</b>, the second his <b>ask</b>. The gap between them is his cushion.' },
+                    { bid: 59, ask: 64, act: 'checks notes', say: '"{q}."', tip: 'Ella is a rookie, so her quote is wider: 59–64. The middle is what she thinks the total is worth, about 61 or 62.' },
+                    { bid: 61, ask: 64, act: 'glances at laptop', say: '"Model says {q}."', tip: 'Kenji quotes 61–64. <b>Quotes leak information.</b> A trader with a high card guesses a higher total, so a higher quote hints at a higher card.' },
+                    { bid: 60, ask: 63, act: 'shrugs', say: '"{q}. Take it or leave it."', tip: 'Jimmy says 60–63. All four are close together, so nobody seems to hold anything extreme.' },
+                ],
+                start: 'You, four traders and the middle of the table: <b>8 cards</b> in all. You\'re all trading one thing, the <b>total of those 8 cards</b>, and nobody can see it yet. The deck has 17 cards: −10, 1 to 15, and 20.',
+                card: 'You hold a <b>12</b>. Now estimate the total. The other 16 cards add up to 118, so an average card is worth about 7.4. You can\'t see 7 of the cards in play: 12 + 7 × 7.4 is <b>about 64</b>. That\'s your fair value. The Math desk does this for you in a real game.',
+                quote: '<b>Your turn to quote.</b> You think the total is worth about 64. So offer to buy a bit below that and sell a bit above: <b>set BID to 62 and ASK to 65</b>, then press Quote it.',
+                fills: 'Your bid of 62 met Marcus\'s ask of 62, so <b>you bought from him at 62</b>. Jimmy also sold to you at 62, because he guessed the total would be lower than that. Ella and Kenji passed. You\'ve bought twice, so you want the total to come in <b>above 62</b>. Next, every card flips.',
+                end: 'The total is <b>74</b>. You bought twice at 62, so you make 74 − 62 = 12 on each, <b>+24</b> in all. The middle cards ran high, so part of that was luck. The good decision was paying 62 for something you valued at about 64. Do that often enough and luck evens out.',
+            },
+            {
+                deal: { you: 5, ai: [-10, 9, 11, 2], centre: [3, 14, 6] }, need: { bid: 57, ask: 65 },
+                quotes: [
+                    { bid: 50, ask: 52, act: 'doesn\'t look up', say: '"My market: {q}."', tip: 'Marcus is way down at <b>50–52</b>. He rarely bluffs, so he probably holds something very low. Remember that he\'ll <b>sell at 52</b>.' },
+                    { bid: 60, ask: 65, act: 'sweating', say: '"{q}, I think."', tip: 'Ella is at 60–65, close to the middle, so probably an ordinary card.' },
+                    { bid: 61, ask: 64, act: 'types for a second', say: '"{q}."', tip: 'Kenji: 61–64, a little above the middle.' },
+                    { bid: 65, ask: 69, act: 'slams the desk', say: '"{q}! Come and get it!"', bluff: true, tip: 'Jimmy slams the desk: <b>65–69</b>! He\'s the Bluffer, so that may not be his real view. It doesn\'t matter. His quote is firm, so he has to <b>buy at 65</b> if you sell to him.' },
+                ],
+                start: 'New cards, same traders. This round shows the move that won the real contest\'s early round: <b>arbitrage</b>, a profit that doesn\'t depend on the total.',
+                card: 'You hold a <b>5</b>, so your fair value is about 60. This time, watch the quotes more than your own card.',
+                quote: '<b>Look at the board.</b> Marcus sells at 52 and Jimmy buys at 65. Bid at least 52 and you buy from Marcus at his price. Ask 65 or less and you sell to Jimmy at his. <b>Set BID to 57 and ASK to 65</b>, then press Quote it.',
+                fills: 'You <b>bought at 52</b> from Marcus and <b>sold at 65</b> to Jimmy. The two cancel out, so you keep the 13-point gap <b>whatever the total is</b>. Watch what happens when the cards flip.',
+                end: 'The total is only <b>40</b>. Buying at 52 lost 12, but selling at 65 made 25: <b>+13</b>, exactly the gap. Jimmy was bluffing with a 2, and you never had to work that out. In a real game quotes don\'t always cross like this, so you\'ll need both skills: pricing and spotting gaps.',
+            },
+        ],
+    };
+    function lessonQuote(r, i) {
+        const q = LESSON.rounds[r].quotes[i], mid = (q.bid + q.ask) / 2, fair = fairValue(LESSON.rounds[r].deal.ai[i]);
+        return { bid: q.bid, ask: q.ask, mid, spread: q.ask - q.bid, bluff: !!q.bluff, fair, offset: mid - fair, crowd: null, seat: i, act: q.act, say: q.say, tellTrue: true };
+    }
+
+    const TG = { LESSON, lessonQuote, seeded, REPS, repTrust, GENERIC_LINES, TILT_AT, drawKinds, DECK, DECK_SUM, DECK_N, N_CENTRE, TABLE_SIZES, setTraders, get N_AI() { return N_AI; }, get IN_PLAY() { return IN_PLAY; }, get HIDDEN() { return HIDDEN; }, get FV_BASE() { return FV_BASE; }, get FV_SLOPE() { return FV_SLOPE; }, get NO_INFO() { return NO_INFO; }, fairValue, impliedCard, clampCard, fairGivenKnown, softRead, shuffle, sample, gauss, deal, makeQuote, decideTrade, settle, bestArb, NAMES, PERSONAS, DIFFS, endlessDiff, seeded, dayKey, dailyNumber, RANKS, rankIndex, BADGES };
     if (typeof module !== 'undefined' && module.exports) module.exports = TG;
     if (typeof document === 'undefined') return;
 
@@ -413,6 +454,9 @@
         $('idsDesc').innerHTML = (dl ? '<span class="muted">The Daily always hides some seats (the same ones for everyone).</span> ' : '') + esc(IDS[ids]);
         document.querySelectorAll('#timerPick button').forEach((b) => b.classList.toggle('selected', +b.dataset.t === st.timer));
         $('fastChk').checked = !!st.fast;
+        // One line that says what's set, so the options can stay closed
+        $('optSummary').textContent = [`${nT} traders`, mt === 'rotate' ? 'new table every round' : 'same table', `reputation: ${REPS[rp].label.toLowerCase()}`, { shown: 'types shown', some: 'some types hidden', hidden: 'all types hidden' }[ids], st.timer ? `${st.timer}s clock` : 'no clock'].join(', ');
+        $('startRank').hidden = !store.games && !store.xp; // nothing to show a first-time player
         const ri = rankIndex(store.xp), r = RANKS[ri];
         $('startRank').innerHTML = `<div class="rank-emoji">${r.emoji}</div><div><div class="muted small">Your desk title</div><div class="rank-name">${esc(r.name)}</div>${xpBar()}</div>` +
             `<div class="mini-stats"><span><b>${store.games}</b> games</span><span><b class="${pnlCls(store.totalPnl)}">${signed(store.totalPnl)}</b> lifetime P&amp;L</span><span><b>${Object.keys(store.badges).length}</b>/${BADGES.length} badges</span></div>`;
@@ -592,8 +636,10 @@
         ['deal', 'quote', 'trade', 'floor'].forEach((k) => { RNG[k] = daily() ? seeded('daily', S.dayKey, S.round, k) : Math.random; });
         if (endless() && S.round > 1 && (S.round - 1) % 5 === 0) toast(`<span class="te">📈</span><div><b>Level ${level() + 1}: the floor gets sharper</b><div class="small">Bluffs bigger, tells less reliable, max spread ${D().maxSpread}.</div></div>`, 'rank');
         $('diffTag').textContent = `${D().emoji} ${D().label}`;
-        const dl = deal(RNG.deal);
-        S.deal = dl; S.quotes = []; S.order = shuffle(S.seats.map((_, i) => i), RNG.deal); S.late = new Set(); S.quotesIn = false; S.floor = []; S.pulled = new Set(); S.snatch = null; S.snatchChecked = false; S.calls = new Set(); S.you = null; S.fills = []; S.hintShown = 0;
+        const L = S.lesson ? LESSON.rounds[S.round - 1] : null;
+        if (L) RNG.trade = seeded('lesson', S.round);
+        const dl = L ? L.deal : deal(RNG.deal);
+        S.deal = dl; S.quotes = []; S.order = L ? S.seats.map((_, i) => i) : shuffle(S.seats.map((_, i) => i), RNG.deal); S.late = new Set(); S.quotesIn = false; S.floor = []; S.pulled = new Set(); S.snatch = null; S.snatchChecked = false; S.calls = new Set(); S.you = null; S.fills = []; S.hintShown = 0;
         S.fair = fairValue(dl.you);
         $('debrief').hidden = true; $('nextBtn').hidden = true;
         $('blotter').innerHTML = '<li class="muted">No trades yet this round.</li>';
@@ -626,17 +672,19 @@
         setPhase(1, `Dealing: one card to you, one to each of the ${N_AI} traders, and 3 face-down in the middle. The prize is guessing the <b>total of all ${IN_PLAY} cards</b>.`);
         play('click', 0.25);
         await wait(900, id);
+        if (L) await coach(L.start, '.table');
         flip($('myCard'));
         banner(`Your card: <b>${cardTxt(dl.you)}</b> · Traders are quoting…`);
         setPhase(2, `Your card is <b>${cardTxt(dl.you)}</b>${dl.you >= 10 ? ' (high: the total is probably above average)' : dl.you <= 4 ? ' (low: the total is probably below average)' : ' (about average)'}. Now each trader calls a price: "<span class="mono">bid–ask</span>" = "I buy at the first number, sell at the second." Watch the Quote Board.`);
         await wait(500, id);
+        if (L) await coach(L.card, '#meSeat');
 
         S.phase = 'aiquotes';
         // Some traders sometimes hold their quote until they've seen yours (never more than half the table).
         // Random each round and personality-based: nobody always waits.
         for (const i of S.order) {
             const pw = Math.min(0.8, (seatP(i).wait || 0) * (D().wait == null ? 1 : D().wait));
-            if (S.late.size < Math.floor(N_AI / 2) && RNG.quote() < pw) S.late.add(i);
+            if (!L && S.late.size < Math.floor(N_AI / 2) && RNG.quote() < pw) S.late.add(i);
         }
         for (const i of S.order) {
             const seat = S.seats[i];
@@ -653,12 +701,11 @@
             $('bubble' + i).innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
             await wait(550 + Math.random() * 350, id);
             const sp = seatP(i);
-            const q = makeQuote(sp, D(), dl.ai[i], S.quotes.filter(Boolean), RNG.quote, quoteOpts(i));
+            const q = L ? lessonQuote(S.round - 1, i) : makeQuote(sp, D(), dl.ai[i], S.quotes.filter(Boolean), RNG.quote, quoteOpts(i));
             q.seat = i;
             const tellTrue = RNG.quote() < D().tell;
             const lines = (q.bluff === tellTrue) ? linesFor(i, 'bluffLines') : linesFor(i, 'honestLines');
-            [q.act, q.say] = lines[Math.floor(RNG.quote() * lines.length)];
-            q.tellTrue = tellTrue;
+            if (!L) { [q.act, q.say] = lines[Math.floor(RNG.quote() * lines.length)]; q.tellTrue = tellTrue; }
             S.quotes[i] = q;
             showTell(i);
             $('bubble' + i).classList.add('said');
@@ -666,10 +713,12 @@
             beep(880, 0.05, 'square', 0.025);
             setBoard(i); setTicker();
             await wait(250, id);
+            if (L) await coach(L.quotes[i].tip, '#seat' + i);
         }
-        await floorTrades(id);
+        if (!L) await floorTrades(id);
         renderMath();
         startQuotePhase();
+        if (L) coach(L.quote, '#desk', true);
     }
 
     /* ---------- the traders trade with each other too ---------- */
@@ -704,7 +753,7 @@
         blot(`🔁 <b>${b}</b> bought 1 from <b>${sl}</b> @${t.price}${note}`, 'ai');
     }
 
-    function roundLabel() { return daily() ? `Daily #${dailyNumber(S.dayKey)} · Round ${S.round} of ${ROUNDS}${S.dailyScored ? '' : ' · practice'}` : endless() ? `Round ${S.round} · Level ${level() + 1}` : `Round ${S.round} of ${ROUNDS}`; }
+    function roundLabel() { return S.lesson ? `Walkthrough · Round ${S.round}` : daily() ? `Daily #${dailyNumber(S.dayKey)} · Round ${S.round} of ${ROUNDS}${S.dailyScored ? '' : ' · practice'}` : endless() ? `Round ${S.round} · Level ${level() + 1}` : `Round ${S.round} of ${ROUNDS}`; }
     function showTell(i) {
         const q = S.quotes[i];
         $('act' + i).textContent = q.act;
@@ -767,12 +816,12 @@
     }
 
     function hudHTML() {
-        const from = Math.max(0, endless() ? S.round - 5 : 0), len = endless() ? Math.min(5, S.round) : ROUNDS;
+        const from = Math.max(0, endless() ? S.round - 5 : 0), len = endless() ? Math.min(5, S.round) : S.lesson ? LESSON.rounds.length : ROUNDS;
         const dots = Array.from({ length: len }, (_, j) => {
             const k = from + j, r = S.rounds[k];
             return `<i class="rdot ${r ? pnlCls(r.pnl) : k === S.round - 1 ? 'cur' : ''}" title="Round ${k + 1}${r ? ': ' + signed(r.pnl) : ''}"></i>`;
         }).join('');
-        return `<span class="hud-round">${endless() ? `Round <b>${S.round}</b> · L${level() + 1}` : `Round <b>${S.round}</b>/${ROUNDS}`} ${dots}</span>` +
+        return `<span class="hud-round">${endless() ? `Round <b>${S.round}</b> · L${level() + 1}` : `Round <b>${S.round}</b>/${len}`} ${dots}</span>` +
             (endless() ? `<span>Bankroll <b class="${bank() > 30 ? '' : 'neg'}">${bank()}</b></span>` : '') +
             (bkMode() ? `<span>Size <b>${S.size}</b>/${maxSize()}</span>` : '') +
             `<span>P&amp;L <b class="${pnlCls(S.gamePnl)}">${signed(S.gamePnl)}</b></span>` +
@@ -810,6 +859,7 @@
     }
 
     function toggleCall(i) {
+        if (S.lesson) return;
         if (!['aiquotes', 'quote'].includes(S.phase) || i >= N_AI || (S.late && S.late.has(i))) return;
         if (S.calls.has(i)) S.calls.delete(i); else S.calls.add(i);
         const on = S.calls.has(i);
@@ -1077,6 +1127,10 @@
             beep(180, 0.15, 'sawtooth', 0.04);
             return;
         }
+        if (S.lesson) {
+            const n = LESSON.rounds[S.round - 1].need;
+            if (r.quote.bid !== n.bid || r.quote.ask !== n.ask) { $('coachHint').textContent = `For this round, set BID to ${n.bid} and ASK to ${n.ask}. You can try anything you like in a real game.`; beep(180, 0.15, 'sawtooth', 0.04); return; }
+        }
         const id = RUN;
         stopTimer(); lockDesk(true);
         S.phase = 'fill';
@@ -1126,6 +1180,7 @@
             $('deskMsg').innerHTML = `Fills: <b>${S.fills.length}</b> · net position <b>${pos > 0 ? '+' : ''}${pos}</b> ${pos > 0 ? '(long: you win if the total is high)' : pos < 0 ? '(short: you win if the total is low)' : S.fills.length ? '(flat: hedged!)' : ''}`;
             if (Math.abs(S.you.mid - S.fair) >= 4) S.yourBluffs++;
         }
+        if (S.lesson) await coach(LESSON.rounds[S.round - 1].fills, '#blotter');
         await reveal(id);
     }
     function blot(html, cls) { $('blotter').insertAdjacentHTML('beforeend', `<li class="${cls}">${html}</li>`); }
@@ -1223,6 +1278,7 @@
     function scoreRound() {
         const T = S.T, d = D();
         const st = settle(S.fills, T);
+        if (S.lesson) return lessonResult(st);
         const board = bestArb(earlyQuotes());
         const bluffers = S.quotes.map((q, i) => (q.bluff ? i : -1)).filter((i) => i >= 0);
         const correctCalls = [...S.calls].filter((i) => S.quotes[i].bluff).length;
@@ -1300,6 +1356,53 @@
         buildDebrief(rec);
         showPnl(rec);
         S.phase = 'pnl';
+    }
+
+    /* ---------- the walkthrough ---------- */
+    // Nothing here touches your saved stats, XP, badges or settings.
+    function startLesson() {
+        RUN++; stopTimer(); setTraders(4);
+        S = {
+            lesson: true, phase: 'deal', mode: 'classic', diff: 'easy', dayKey: dayKey(), dailyScored: false, timer: 0, name: 'You', round: 0,
+            seats: LESSON.seats.map(([name, kind]) => ({ name, kind, p: PERSONAS[kind], hist: [], pnl: 0, bluffMult: 1 })),
+            rounds: [], cum: [0], gamePnl: 0, gameXp: 0, newBadges: [], streak: 0, bestStreakGame: 0, minPnl: 0, yourBluffs: 0,
+            hintUsed: false, arbCount: 0, brain: { offs: [], crossTakes: 0 }, rep: 'unknown', ids: 'shown', rotate: false, tables: 1, size: 1, startBank: BANKROLL,
+        };
+        document.body.classList.add('lesson');
+        play('click'); buildTable(); show('gameScreen'); $('briefPill').hidden = true;
+        guard(nextRound());
+    }
+    function endLesson() { RUN++; closeCoach(); document.body.classList.remove('lesson'); }
+    function closeCoach() { $('coach').hidden = true; document.querySelectorAll('.spot').forEach((e) => e.classList.remove('spot')); }
+    // Shows a note and waits for Continue. With waitForYou, your own move is what carries on.
+    function coach(html, spot, waitForYou) {
+        closeCoach();
+        const el = $('coach'), target = spot && document.querySelector(spot);
+        if (target) target.classList.add('spot');
+        el.innerHTML = `<div class="coach-step">Round ${S.round} of ${LESSON.rounds.length}</div><p>${html}</p><p class="warn" id="coachHint" aria-live="polite"></p><div class="coach-actions">${waitForYou ? '' : '<button class="primary" id="coachGo">Continue</button>'}<button class="small" id="coachQuit">Leave walkthrough</button></div>`;
+        el.hidden = false;
+        $('coachQuit').onclick = () => { endLesson(); renderStart(); };
+        if (waitForYou) { $('desk').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return null; }
+        $('coachGo').focus({ preventScroll: true });
+        return new Promise((res) => { $('coachGo').onclick = () => { closeCoach(); play('click', 0.2); res(); }; });
+    }
+    async function lessonResult(st) {
+        const T = S.T, L = LESSON.rounds[S.round - 1], last = S.round === LESSON.rounds.length;
+        S.gamePnl += st.total; S.cum.push(S.gamePnl);
+        const rec = { round: S.round, card: S.deal.you, fair: S.fair, you: S.you, T, st, board: bestArb(earlyQuotes()), youBluffed: false, pnl: st.total, floor: [], snatch: null };
+        S.rounds.push(rec);
+        S.seats.forEach((s, i) => { const q = S.quotes[i]; s.hist.push({ round: S.round, card: S.deal.ai[i], q: qTxt(q), fair: q.fair, bluff: q.bluff, offset: q.offset, late: false, tilt: false }); renderHist(i); });
+        $('hud').innerHTML = hudHTML(); renderChart($('pnlChart'), S.cum); play('success');
+        buildDebrief(rec); $('debrief').hidden = false; S.phase = 'lesson';
+        const go = coach(L.end, '#sumBox');
+        $('coachGo').textContent = last ? 'Play a real game' : 'Next round';
+        if (last) {
+            $('coachQuit').textContent = 'Back to the menu';
+            $('coachQuit').insertAdjacentHTML('beforebegin', '<button class="small" id="coachAgain">Replay the walkthrough</button>');
+            $('coachAgain').onclick = startLesson;
+        }
+        await go;
+        if (last) { endLesson(); startGame(); } else guard(nextRound());
     }
 
     function showPnl(rec) {
@@ -1667,6 +1770,7 @@
     }
 
     async function quitGame() {
+        if (S.lesson) { endLesson(); renderStart(); return; }
         if (endless() && S.rounds.length) {
             const ok = await confirmBox(bkMode() ? 'Step away from the desk?' : 'Cash out?', bkMode() ? `Your bankroll of <b>${bank()}</b> is saved for next time. ${S.phase === 'debrief' || S.phase === 'pnl' ? '' : 'The round in progress won\'t count.'}` : `End this Endless run at <b>${signed(S.gamePnl)}</b> after ${S.rounds.length} rounds. ${S.phase === 'debrief' || S.phase === 'pnl' ? '' : 'The round in progress won\'t count.'}`, 'Cash out');
             if (!ok) return;
@@ -1691,6 +1795,7 @@
         document.querySelectorAll('#timerPick button').forEach((b) => { b.onclick = () => { store.settings.timer = +b.dataset.t; save(); play('click', 0.2); renderStart(); }; });
         $('fastChk').onchange = () => { store.settings.fast = $('fastChk').checked; save(); };
         $('startBtn').onclick = startGame;
+        $('learnBtn').onclick = startLesson;
         $('briefGo').onclick = closeBrief;
         $('briefMin').onclick = closeBrief;
         $('briefPill').onclick = () => openBrief(false);
