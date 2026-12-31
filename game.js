@@ -419,7 +419,7 @@
     function liveStreak() { const ds = dailyState(), t = dayKey(); return ds.lastScored === t || ds.lastScored === yesterdayKey(t) ? ds.streak : 0; }
     function shareText(key, rec) {
         const sq = rec.rounds.map((x) => (x > 0 ? '🟩' : x < 0 ? '🟥' : '⬜')).join('');
-        return `📈 The Trading Game · Daily #${dailyNumber(key)}\n${signed(rec.pnl)} P&L ${sq}${liveStreak() > 1 ? ` · 🔥${liveStreak()}-day streak` : ''}`;
+        return `📈 The Trading Game · Daily #${dailyNumber(key)}\n${signed(rec.pnl)} P&L ${sq}${liveStreak() > 1 ? ` · 🔥${liveStreak()}-day streak` : ''}\nhttps://raptor8600.github.io/The-Trading-Game/`;
     }
     const level = () => (S.mode === 'bankroll' ? 3 : 0) + Math.floor(Math.max(0, S.round - 1) / 5); // Bankroll starts past Hard
     const BANKROLL = 100;
@@ -446,7 +446,7 @@
             `<span class="muted">${nT < 4 ? 'Fewer unknowns: your own card matters more, and so does every quote.' : nT > 4 ? 'More unknowns: your card matters less, and the table read matters more.' : 'The classic table.'}</span>`;
         const today = dayKey(), done = dailyState().results[today];
         $('modeDesc').innerHTML = st.mode === 'daily'
-            ? `<b>Daily #${dailyNumber(today)}</b>: everyone gets the same 5 deals, the same traders and the same quotes today (Medium). Your first run of the day is scored (quitting it counts as used); replays are practice.` +
+            ? `<b>Daily #${dailyNumber(today)}</b>: everyone gets the same 5 deals, the same traders and the same quotes today (Medium). Your first run of the day is scored (quitting it counts as used); replays are practice. <b>Not live:</b> you play computer traders, and your score stays in this browser.` +
               (done ? ` <span class="pos">Done today: ${signed(done.pnl)} ${done.rounds.map((x) => (x > 0 ? '🟩' : x < 0 ? '🟥' : '⬜')).join('')}</span>` : ' <span class="warn">Not played yet today.</span>') +
               ` <span class="muted">Streak 🔥${liveStreak()} · best ${dailyState().best == null ? '—' : signed(dailyState().best)}</span>`
             : st.mode === 'bankroll'
@@ -1590,7 +1590,7 @@
             dailyBox = `<div class="daily-box">
                 <div><b>📅 Daily #${dailyNumber(key)}</b> ${S.dailyScored ? '· scored' : `· practice replay (your scored run: ${signed(res.pnl)})`}</div>
                 <pre class="share" id="shareTxt">${esc(shareText(key, res))}</pre>
-                <div class="daily-row"><button class="small" id="copyBtn">📋 Copy result</button><span class="muted small">Streak 🔥${liveStreak()} · best ${signed(ds.best)} · new deal at midnight</span></div>
+                <div class="daily-row"><button class="small" id="copyBtn">📋 Copy result</button><span class="muted small">Streak 🔥${liveStreak()} · best ${signed(ds.best)} · new deal at midnight · not live, saved only in this browser</span></div>
                 <div class="dhist">${recent}</div></div>`;
         }
         store.history.push({ t: Date.now(), pnl, diff: bkMode() ? 'bankroll' : endless() ? 'endless' : daily() ? 'daily' : S.diff, xp: S.gameXp, rounds: S.rounds.length });

@@ -154,6 +154,7 @@ The 🧮 Math desk shows these steps with your numbers.
 • The summary gives a copyable result, e.g.
     📈 The Trading Game · Daily #350
     +24 P&L 🟩🟥🟩🟩🟩 · 🔥3-day streak
+    https://raptor8600.github.io/The-Trading-Game/
 
 ────────────────────────────────
 ♾️ ENDLESS MODE
